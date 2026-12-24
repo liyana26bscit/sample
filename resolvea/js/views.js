@@ -2800,9 +2800,9 @@ window.RSVViews = (function () {
 
               ${files.length ? `
                 <div class="sub-confirm-files">
-                  <small style="display:block;font-weight:700;color:var(--slate-500);text-transform:uppercase;font-size:11px;letter-spacing:0.05em;margin-bottom:8px">Attached Evidence (${files.length})</small>
+                  <small style="display:block;font-weight:700;color:var(--slate-500);text-transform:uppercase;font-size:11px;letter-spacing:0.05em;margin-bottom:8px">Encrypted Supporting Documents (${files.length})</small>
                   <div class="sub-file-chips">
-                    ${files.map((f) => `<span class="tag">${icon('paperclip', 12)} ${esc(f.name)} (${esc(f.sizeLabel)})</span>`).join('')}
+                    ${files.map((f) => `<span class="tag">${icon(f.encrypted ? 'lock' : 'paperclip', 12)} ${esc(f.name)} (${esc(f.sizeLabel)})${f.encrypted ? ' · AES-256' : ''}</span>`).join('')}
                   </div>
                 </div>
               ` : ''}
@@ -3002,24 +3002,35 @@ window.RSVViews = (function () {
 
               <div class="form-grid">
                 <div class="form-field full">
-                  <span class="form-label">File Attachments <span style="font-weight:500;color:var(--slate-400)">(up to 5 files, max 10 MB each)</span></span>
-                  <div id="cpDropzone" class="sub-dropzone" tabindex="0" role="button" aria-label="Upload supporting files">
-                    <input id="cpFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.xml,.log,.zip,.xlsx,.doc,.docx" hidden />
-                    <span class="sub-drop-icon">${icon('upload', 22)}</span>
-                    <strong>Drag &amp; drop files here, or <span style="color:var(--sky-600);text-decoration:underline">browse</span></strong>
-                    <small>Accepted: PDF, PNG, JPG, CSV, JSON, XML, TXT, LOG, XLSX, DOCX (metadata stored locally in demo)</small>
+                  <span class="form-label">Secure File Upload <span style="font-weight:500;color:var(--slate-400)">(up to 5 files · max 10 MB each · AES-256-GCM encrypted)</span></span>
+                  <div class="sec-upload-bar" aria-label="Security protections enabled">
+                    <span>${icon('shieldCheck', 13)} Allowlist &amp; Double-Ext Block</span>
+                    <span>${icon('checkCircle', 13)} Magic-Byte Verify</span>
+                    <span>${icon('eyeOff', 13)} Secret Leak Scan</span>
+                    <span>${icon('lock', 13)} AES-256-GCM + SHA-256</span>
                   </div>
+                  <div id="cpDropzone" class="sub-dropzone" tabindex="0" role="button" aria-label="Upload supporting files securely">
+                    <input id="cpFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.xml,.log,.zip,.xlsx,.doc,.docx" hidden />
+                    <span class="sub-drop-icon">${icon('lock', 21)}</span>
+                    <strong>Drag &amp; drop supporting documents, or <span style="color:var(--sky-600);text-decoration:underline">browse securely</span></strong>
+                    <small>Accepted: PDF, PNG, JPG, WEBP, CSV, JSON, XML, TXT, LOG, XLSX, DOC, DOCX, ZIP — encrypted before local vault storage</small>
+                  </div>
+                  <div id="cpUploadStatus" class="sec-upload-status" role="status" hidden></div>
                   <span class="field-error" id="errCpFiles" role="alert"></span>
 
                   <div id="cpFileList" class="sub-file-list">
                     ${attachments.map((f, idx) => `
-                      <div class="sub-file-row">
-                        <span class="sub-file-ic">${icon('paperclip', 15)}</span>
+                      <div class="sub-file-row sec-file-row">
+                        <span class="sub-file-ic">${icon(f.encrypted ? 'lock' : 'paperclip', 15)}</span>
                         <div style="flex:1;min-width:0">
-                          <strong>${esc(f.name)}</strong>
-                          <small>${esc(f.sizeLabel)} · ${esc(f.type || 'Document')}</small>
+                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                            <strong>${esc(f.name)}</strong>
+                            ${f.encrypted ? `<span class="sec-pill sec-pill-enc">${icon('lock', 10)} AES-256-GCM</span>` : ''}
+                            ${f.signatureVerified ? `<span class="sec-pill sec-pill-ok">${icon('check', 10)} Verified</span>` : ''}
+                          </div>
+                          <small>${esc(f.sizeLabel)} · ${esc(f.type || 'Document')}${f.shortHash ? ` · SHA-256: <span class="tabular">${esc(f.shortHash)}</span>` : ''}</small>
                         </div>
-                        <button type="button" class="icon-btn doc-del-btn" data-cp-remove-file="${idx}" aria-label="Remove ${esc(f.name)}">${icon('x', 15)}</button>
+                        <button type="button" class="icon-btn doc-del-btn" data-cp-remove-file="${idx}" aria-label="Remove ${esc(f.name)}">${icon('trash', 15)}</button>
                       </div>
                     `).join('')}
                   </div>

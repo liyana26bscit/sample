@@ -5353,6 +5353,100 @@ svg.icon {
   font-size: 12.75px;
 }
 
+/* Secure Upload Badges & Drawer Vault */
+.sec-upload-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.sec-upload-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--navy-900);
+  color: var(--sky-200);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sec-upload-bar .icon { color: var(--sky-300); }
+
+.sec-upload-status {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--sky-50);
+  border: 1px solid var(--sky-200);
+  color: var(--sky-700);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sec-file-row {
+  background: var(--white);
+  border-color: var(--sky-200);
+}
+
+.sec-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.sec-pill-enc { background: var(--navy-900); color: var(--sky-200); }
+.sec-pill-ok { background: #ccfbf1; color: #0f766e; }
+
+.drawer-vault-box {
+  background: var(--ice-50);
+  border: 1px solid var(--ice-200);
+  border-radius: 13px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drawer-vault-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.drawer-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 11px;
+  background: var(--white);
+  border: 1px solid var(--ice-200);
+  border-radius: 10px;
+}
+
+.drawer-doc-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.drawer-doc-actions .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
 @media (max-width: 1080px) {
   .sub-layout { grid-template-columns: 1fr; }
   .sub-side-col { position: static; }

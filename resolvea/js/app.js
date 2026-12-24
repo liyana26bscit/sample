@@ -415,34 +415,47 @@
     const fileInput = document.getElementById('cpFileInput');
     const errFiles = document.getElementById('errCpFiles');
 
-    function addFiles(fileList) {
+    async function addFiles(fileList) {
       if (errFiles) errFiles.textContent = '';
+      const statusBox = document.getElementById('cpUploadStatus');
       const cur = Array.isArray(ui.complaintAttachments) ? [...ui.complaintAttachments] : [];
-      const warnings = [];
-      for (const f of Array.from(fileList || [])) {
-        if (cur.length >= 5) {
-          warnings.push('Maximum 5 attachments allowed per complaint.');
-          break;
-        }
-        if (f.size > 10 * 1024 * 1024) {
-          warnings.push(`"${f.name}" exceeds the 10 MB size limit.`);
-          continue;
-        }
-        if (cur.some((x) => x.name === f.name && x.size === f.size)) continue;
-        cur.push({
-          name: f.name,
-          size: f.size,
-          sizeLabel: formatFileSize(f.size),
-          type: (f.type || '').split('/').pop().toUpperCase() || f.name.split('.').pop().toUpperCase() || 'FILE'
-        });
+      const errors = [];
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      if (statusBox) {
+        statusBox.hidden = false;
+        statusBox.textContent = `Scanning & encrypting ${files.length} file${files.length === 1 ? '' : 's'} with AES-256-GCM…`;
       }
+
+      const uploader = (state.currentUser && state.currentUser.name) || 'Current User';
+      for (const f of files) {
+        try {
+          const res = await window.RSVUploads.secureUpload(f, cur.length, uploader);
+          if (!res.ok) {
+            errors.push(res.error);
+            continue;
+          }
+          if (cur.some((x) => x.sha256 && x.sha256 === res.meta.sha256)) {
+            await window.RSVUploads.removeEncryptedRecord(res.meta.storageKey);
+            errors.push(`"${res.meta.name}" is already attached (duplicate SHA-256).`);
+            continue;
+          }
+          cur.push(res.meta);
+        } catch (err) {
+          errors.push(err.message || `Failed to encrypt "${f.name}".`);
+        }
+      }
+
       ui.complaintDraft = readComplaintFormFields();
       ui.complaintAttachments = cur;
       renderRoute('submit');
-      if (warnings.length) {
+      if (errors.length) {
         const nextErr = document.getElementById('errCpFiles');
-        if (nextErr) nextErr.textContent = warnings.join(' ');
-        showToast(warnings[0]);
+        if (nextErr) nextErr.textContent = errors.join(' ');
+        showToast(errors[0]);
+      } else {
+        showToast(`Encrypted & verified ${files.length} document${files.length === 1 ? '' : 's'}`);
       }
     }
 
@@ -476,11 +489,16 @@
     }
 
     form.querySelectorAll('[data-cp-remove-file]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const idx = Number(btn.dataset.cpRemoveFile);
+        const removed = ui.complaintAttachments[idx];
+        if (removed && removed.storageKey) {
+          await window.RSVUploads.removeEncryptedRecord(removed.storageKey);
+        }
         ui.complaintDraft = readComplaintFormFields();
         ui.complaintAttachments.splice(idx, 1);
         renderRoute('submit');
+        showToast('Encrypted document removed from vault');
       });
     });
 
@@ -494,7 +512,10 @@
     });
 
     // Clear Form
-    document.getElementById('cpClearBtn')?.addEventListener('click', () => {
+    document.getElementById('cpClearBtn')?.addEventListener('click', async () => {
+      for (const f of (ui.complaintAttachments || [])) {
+        if (f && f.storageKey) await window.RSVUploads.removeEncryptedRecord(f.storageKey);
+      }
       ui.complaintDraft = null;
       ui.complaintAttachments = [];
       delete state.complaintDraft;
@@ -660,9 +681,40 @@
             ${c.desiredOutcome ? `<div><strong>Desired Outcome:</strong> ${esc(c.desiredOutcome)}</div>` : ''}
             ${c.additionalContacts ? `<div><strong>Additional Contacts:</strong> ${esc(c.additionalContacts)}</div>` : ''}
             ${c.supportingLinks && c.supportingLinks.length ? `<div><strong>Links:</strong> ${c.supportingLinks.map((lnk) => `<span class="tag" style="margin:2px 4px 0 0">${esc(lnk)}</span>`).join('')}</div>` : ''}
-            ${c.attachments && c.attachments.length ? `<div><strong>Attachments:</strong> <div class="sub-file-chips" style="margin-top:4px">${c.attachments.map((f) => `<span class="tag">${icon('paperclip', 12)} ${esc(f.name)} (${esc(f.sizeLabel)})</span>`).join('')}</div></div>` : ''}
           </div>
         ` : ''}
+
+        <!-- Secure Supporting Document Vault -->
+        <div class="drawer-vault-box">
+          <div class="drawer-vault-head">
+            <div>
+              <h3 style="font-size:13px;display:flex;align-items:center;gap:6px;color:var(--navy-900)">${icon('lock', 14)} Secure Supporting Documents (${(c.attachments || []).length}/5)</h3>
+              <small style="font-size:11px;color:var(--slate-500)">AES-256-GCM encrypted · SHA-256 integrity verified</small>
+            </div>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer">
+              <span class="btn-icon">${icon('upload', 14)}</span>
+              <span>Upload</span>
+              <input id="drawerFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.xml,.log,.zip,.xlsx,.doc,.docx" hidden />
+            </label>
+          </div>
+          <div id="drawerUploadErr" class="field-error" role="alert"></div>
+          ${(c.attachments && c.attachments.length) ? c.attachments.map((f, idx) => `
+            <div class="drawer-doc-row">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1">
+                <span class="sub-file-ic" style="width:28px;height:28px">${icon(f.encrypted ? 'lock' : 'paperclip', 13)}</span>
+                <div style="min-width:0">
+                  <strong style="display:block;font-size:12.5px;color:var(--navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</strong>
+                  <small style="display:block;font-size:11px;color:var(--slate-500)">${esc(f.sizeLabel)}${f.shortHash ? ` · ${esc(f.shortHash)}` : ''}</small>
+                </div>
+              </div>
+              <div class="drawer-doc-actions">
+                ${f.encrypted ? `<button type="button" class="icon-btn" data-dr-verify-doc="${idx}" title="Verify SHA-256 integrity" aria-label="Verify integrity">${icon('shieldCheck', 15)}</button>` : ''}
+                ${f.encrypted ? `<button type="button" class="icon-btn" data-dr-dl-doc="${idx}" title="Download decrypted copy" aria-label="Download document">${icon('download', 15)}</button>` : ''}
+                <button type="button" class="icon-btn doc-del-btn" data-dr-del-doc="${idx}" title="Delete securely" aria-label="Delete document">${icon('trash', 14)}</button>
+              </div>
+            </div>
+          `).join('') : `<p style="font-size:12.5px;color:var(--slate-400);margin:2px 0">No supporting documents attached yet. Click <strong>Upload</strong> to add encrypted files.</p>`}
+        </div>
 
         <div>
           <h3 style="font-size:13.5px;margin-bottom:10px">Resolution Thread (${c.comments.length})</h3>
@@ -714,6 +766,85 @@
     });
     document.getElementById('drPriority').addEventListener('change', (e) => updateCaseField(c.id, { priority: e.target.value }));
     document.getElementById('drAssignee').addEventListener('change', (e) => updateCaseField(c.id, { assigneeId: e.target.value }));
+
+    // Secure Drawer Document Upload / Verify / Download / Delete
+    const drFileInput = document.getElementById('drawerFileInput');
+    if (drFileInput) {
+      drFileInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length) return;
+        if (!Array.isArray(c.attachments)) c.attachments = [];
+        const uploader = (state.currentUser && state.currentUser.name) || 'Ananya Menon';
+        const errors = [];
+        for (const f of files) {
+          try {
+            const res = await window.RSVUploads.secureUpload(f, c.attachments.length, uploader);
+            if (!res.ok) { errors.push(res.error); continue; }
+            c.attachments.push(res.meta);
+          } catch (err) {
+            errors.push(err.message || `Failed to upload "${f.name}".`);
+          }
+        }
+        persist();
+        openCaseDrawer(c.id);
+        if (errors.length) {
+          const errBox = document.getElementById('drawerUploadErr');
+          if (errBox) errBox.textContent = errors.join(' ');
+          showToast(errors[0]);
+        } else {
+          state.activity.unshift({ icon: 'lock', text: `Encrypted ${files.length} document${files.length === 1 ? '' : 's'} attached to <strong>${esc(c.id)}</strong>`, time: 'Just now' });
+          persist();
+          showToast(`Uploaded & encrypted ${files.length} document${files.length === 1 ? '' : 's'}`);
+        }
+      });
+    }
+
+    caseDrawer.querySelectorAll('[data-dr-verify-doc]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const f = c.attachments[Number(btn.dataset.drVerifyDoc)];
+        try {
+          const res = await window.RSVUploads.verifyAndDecrypt(f);
+          if (!res.ok) showToast(res.error);
+          else showToast(`Integrity verified: ${res.name} (SHA-256 match)`);
+        } catch (err) {
+          showToast(err.message || 'Verification failed');
+        }
+      });
+    });
+
+    caseDrawer.querySelectorAll('[data-dr-dl-doc]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const f = c.attachments[Number(btn.dataset.drDlDoc)];
+        try {
+          const res = await window.RSVUploads.verifyAndDecrypt(f);
+          if (!res.ok) { showToast(res.error); return; }
+          const blob = new Blob([res.buffer], { type: res.mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = res.name;
+          a.rel = 'noopener noreferrer';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Downloaded verified copy: ${res.name}`);
+        } catch (err) {
+          showToast(err.message || 'Download failed');
+        }
+      });
+    });
+
+    caseDrawer.querySelectorAll('[data-dr-del-doc]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const idx = Number(btn.dataset.drDelDoc);
+        const f = c.attachments[idx];
+        if (f && f.storageKey) await window.RSVUploads.removeEncryptedRecord(f.storageKey);
+        c.attachments.splice(idx, 1);
+        persist();
+        openCaseDrawer(c.id);
+        showToast('Document deleted securely');
+      });
+    });
 
     document.getElementById('drawerCommentForm').addEventListener('submit', (e) => {
       e.preventDefault();
