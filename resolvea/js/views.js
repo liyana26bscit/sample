@@ -978,7 +978,7 @@ window.RSVViews = (function () {
           </nav>
 
           <div class="landing-nav-actions">
-            <a href="#cases" class="btn btn-outline-light btn-sm hide-xs">Live Queue</a>
+            <a href="#register" class="btn btn-outline-light btn-sm hide-xs">Register</a>
             <a href="#dashboard" class="btn btn-sky btn-sm">Launch App</a>
             <button id="landingMenuBtn" class="icon-btn landing-mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
               ${icon('menu', 21)}
@@ -993,7 +993,7 @@ window.RSVViews = (function () {
           <a href="javascript:void(0)" data-scroll-to="workflow">How It Works</a>
           <a href="javascript:void(0)" data-scroll-to="testimonials">Testimonials</a>
           <div style="display:flex;gap:10px;padding-top:8px">
-            <a href="#cases" class="btn btn-outline-light btn-sm" style="flex:1">Live Queue</a>
+            <a href="#register" class="btn btn-outline-light btn-sm" style="flex:1">Register</a>
             <a href="#dashboard" class="btn btn-sky btn-sm" style="flex:1">Launch App</a>
           </div>
         </div>
@@ -1396,6 +1396,227 @@ window.RSVViews = (function () {
     `;
   }
 
+  /* ----------------------------------------------------------------------
+     8. REGISTRATION PAGE (#register)
+     ---------------------------------------------------------------------- */
+  function register(state, ui) {
+    const slaRate = getSlaRate(state.cases);
+    const done = ui && ui.registeredAccount;
+
+    return `
+      <div class="auth-page">
+        <!-- Left Navy Brand Showcase Panel -->
+        <aside class="auth-side">
+          <div class="hero-grid-bg" aria-hidden="true"></div>
+          <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+          <div class="auth-side-inner">
+            <a href="#home" class="brand" aria-label="Back to RESOLVEA Home">
+              <span class="brand-mark">
+                <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="36" height="36" rx="10" fill="url(#regLogoG)" />
+                  <path d="M11 25.5V10.5h7.6c3.7 0 6.2 2 6.2 5.2 0 2.3-1.3 4-3.4 4.8L25.5 25.5h-4.3l-3.6-4.6H15v4.6h-4zm4-7.9h3.4c1.6 0 2.6-.8 2.6-2.1 0-1.3-1-2.1-2.6-2.1H15v4.2z" fill="#FFFFFF" />
+                  <circle cx="26.5" cy="9.5" r="3" fill="#38BDF8" />
+                  <defs>
+                    <linearGradient id="regLogoG" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#1E40AF" />
+                      <stop offset="1" stop-color="#0A192F" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <span class="brand-text">
+                <span class="brand-name">RESOLVEA</span>
+                <span class="brand-sub">Resolution Cloud</span>
+              </span>
+            </a>
+
+            <div class="auth-side-copy">
+              <div class="hero-eyebrow">
+                <span class="sla-dot"></span>
+                <span>Free Workspace Setup</span>
+              </div>
+              <h1>Create your account &amp; start resolving smarter.</h1>
+              <p>Join modern service and operations teams using RESOLVEA to track cases, safeguard SLAs, and turn complex issues into clear outcomes.</p>
+
+              <ul class="auth-benefits">
+                <li>
+                  <span class="auth-benefit-icon">${icon('inbox', 17)}</span>
+                  <div>
+                    <strong>Unified Case Queue</strong>
+                    <span>Table &amp; Kanban workflows synced instantly.</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="auth-benefit-icon">${icon('shieldCheck', 17)}</span>
+                  <div>
+                    <strong>Smart SLA Monitoring</strong>
+                    <span>Stay ahead of every urgent &amp; high-priority deadline.</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="auth-benefit-icon">${icon('barChart', 17)}</span>
+                  <div>
+                    <strong>Actionable Analytics</strong>
+                    <span>Real-time trends, throughput &amp; heatmap insights.</span>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <div class="auth-trust-card">
+              <div>
+                <strong>${slaRate}%</strong>
+                <span>Avg. SLA Compliance</span>
+              </div>
+              <div class="auth-trust-divider"></div>
+              <div>
+                <strong>18 min</strong>
+                <span>Median First Response</span>
+              </div>
+              <div class="auth-trust-divider"></div>
+              <div>
+                <strong>50K+</strong>
+                <span>Cases Resolved</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right White Registration Form Panel -->
+        <main class="auth-main">
+          <div class="auth-top-bar">
+            <a href="#home" class="auth-back-link">${icon('arrowLeft', 16)}<span>Back to Home</span></a>
+            <a href="#dashboard" class="text-link">Skip to Demo Workspace →</a>
+          </div>
+
+          <div class="auth-card">
+            ${done ? `
+              <div class="auth-success">
+                <div class="auth-success-icon">${icon('checkCircle', 34)}</div>
+                <h2>Welcome to RESOLVEA, ${esc(done.name.split(' ')[0])}!</h2>
+                <p>Your registration is complete and your profile is ready inside the workspace.</p>
+
+                <div class="auth-summary">
+                  <div class="auth-summary-row"><span>Full Name</span><strong>${esc(done.name)}</strong></div>
+                  <div class="auth-summary-row"><span>Email</span><strong>${esc(done.email)}</strong></div>
+                  <div class="auth-summary-row"><span>Mobile</span><strong>${esc(done.mobile)}</strong></div>
+                  <div class="auth-summary-row"><span>Address</span><strong>${esc(done.address)}</strong></div>
+                </div>
+
+                <div class="auth-success-actions">
+                  <a href="#dashboard" class="btn btn-sky btn-lg btn-block">
+                    <span>Launch Workspace</span>
+                    <span class="btn-icon">${icon('arrowRight', 18)}</span>
+                  </a>
+                  <button type="button" class="btn btn-outline btn-block" id="registerAnotherBtn">Register Another Account</button>
+                </div>
+              </div>
+            ` : `
+              <div class="auth-card-head">
+                <h2>Create an Account</h2>
+                <p>Fill in your details below to register for RESOLVEA.</p>
+              </div>
+
+              <form id="registerForm" class="reg-form" novalidate>
+                <!-- Full Name -->
+                <div class="form-field">
+                  <label class="form-label" for="regName">Full Name <span class="req">*</span></label>
+                  <div class="input-with-icon">
+                    <span class="input-lead-icon">${icon('user', 16)}</span>
+                    <input id="regName" name="name" class="input" type="text" placeholder="Enter your full name" autocomplete="name" required />
+                  </div>
+                  <span class="field-error" id="errName" role="alert"></span>
+                </div>
+
+                <!-- Email -->
+                <div class="form-field">
+                  <label class="form-label" for="regEmail">Email Address <span class="req">*</span></label>
+                  <div class="input-with-icon">
+                    <span class="input-lead-icon">${icon('mail', 16)}</span>
+                    <input id="regEmail" name="email" class="input" type="email" placeholder="you@company.com" autocomplete="email" required />
+                  </div>
+                  <span class="field-error" id="errEmail" role="alert"></span>
+                </div>
+
+                <!-- Mobile Number -->
+                <div class="form-field">
+                  <label class="form-label" for="regMobile">Mobile Number <span class="req">*</span></label>
+                  <div class="phone-group">
+                    <select id="regCountryCode" class="select phone-code" aria-label="Country code">
+                      <option value="+91" selected>+91</option>
+                      <option value="+1">+1</option>
+                      <option value="+44">+44</option>
+                      <option value="+61">+61</option>
+                      <option value="+65">+65</option>
+                    </select>
+                    <div class="input-with-icon" style="flex:1">
+                      <span class="input-lead-icon">${icon('phone', 16)}</span>
+                      <input id="regMobile" name="mobile" class="input tabular" type="tel" placeholder="9876543210" autocomplete="tel" inputmode="numeric" required />
+                    </div>
+                  </div>
+                  <span class="field-error" id="errMobile" role="alert"></span>
+                </div>
+
+                <!-- Password -->
+                <div class="form-field">
+                  <label class="form-label" for="regPassword">Password <span class="req">*</span></label>
+                  <div class="input-with-icon input-has-trail">
+                    <span class="input-lead-icon">${icon('lock', 16)}</span>
+                    <input id="regPassword" name="password" class="input" type="password" placeholder="Create a strong password" autocomplete="new-password" required />
+                    <button type="button" class="input-trail-btn" id="togglePwdBtn" aria-label="Show password">${icon('eye', 16)}</button>
+                  </div>
+                  <div class="pwd-meter" aria-hidden="true">
+                    <div class="pwd-bars">
+                      <span id="pwdBar1"></span>
+                      <span id="pwdBar2"></span>
+                      <span id="pwdBar3"></span>
+                      <span id="pwdBar4"></span>
+                    </div>
+                    <span id="pwdStrengthLabel" class="pwd-label">Enter password</span>
+                  </div>
+                  <div class="pwd-rules">
+                    <span id="ruleLen">8+ chars</span>
+                    <span id="ruleUpper">Uppercase</span>
+                    <span id="ruleNum">Number / Symbol</span>
+                  </div>
+                  <span class="field-error" id="errPassword" role="alert"></span>
+                </div>
+
+                <!-- Address -->
+                <div class="form-field">
+                  <label class="form-label" for="regAddress">Address <span class="req">*</span></label>
+                  <div class="input-with-icon textarea-with-icon">
+                    <span class="input-lead-icon">${icon('mapPin', 16)}</span>
+                    <textarea id="regAddress" name="address" class="textarea" rows="3" placeholder="Street address, city, state, postal code" autocomplete="street-address" required></textarea>
+                  </div>
+                  <span class="field-error" id="errAddress" role="alert"></span>
+                </div>
+
+                <!-- Terms -->
+                <div class="form-field">
+                  <label class="checkbox-row" for="regTerms">
+                    <input id="regTerms" type="checkbox" required />
+                    <span>I agree to RESOLVEA’s <a href="javascript:void(0)" data-footer-toast="Terms of service summary ready" class="text-link">Terms of Service</a> and <a href="javascript:void(0)" data-footer-toast="Privacy policy summary ready" class="text-link">Privacy Policy</a>.</span>
+                  </label>
+                  <span class="field-error" id="errTerms" role="alert"></span>
+                </div>
+
+                <button type="submit" id="regSubmitBtn" class="btn btn-primary btn-lg btn-block reg-submit-btn">
+                  <span>Create Account</span>
+                  <span class="btn-icon">${icon('arrowRight', 17)}</span>
+                </button>
+              </form>
+
+              <p class="auth-foot-note">
+                Already exploring RESOLVEA? <a href="#dashboard" class="text-link">Open Workspace</a>
+              </p>
+            `}
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
   return {
     dashboard,
     cases,
@@ -1404,6 +1625,7 @@ window.RSVViews = (function () {
     knowledge,
     settings,
     home,
+    register,
     statusBadge,
     prioBadge,
     getSlaRate

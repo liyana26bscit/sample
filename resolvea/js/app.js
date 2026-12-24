@@ -9,13 +9,15 @@
     team: 'Team',
     knowledge: 'Knowledge Base',
     settings: 'Settings',
-    home: 'Brand Home'
+    home: 'Brand Home',
+    register: 'Register'
   };
 
   let state = window.RSVData.load();
   let ui = {
     route: 'home',
     landingTab: 'queue',
+    registeredAccount: null,
     dashRange: '7d',
     analyticsRange: '7d',
     caseView: 'table',
@@ -146,6 +148,14 @@
       landingShell.hidden = false;
       landingShell.innerHTML = window.RSVViews.home(state, ui);
       bindLandingControls();
+      return;
+    }
+
+    if (route === 'register') {
+      appShell.hidden = true;
+      landingShell.hidden = false;
+      landingShell.innerHTML = window.RSVViews.register(state, ui);
+      bindRegisterControls();
       return;
     }
 
@@ -873,6 +883,173 @@
     }
   });
 
+  function syncActiveUserCard() {
+    const user = state.currentUser;
+    if (!user) return;
+    const parts = user.name.trim().split(/\s+/);
+    const initials = parts.slice(0, 2).map((p) => p[0] ? p[0].toUpperCase() : '').join('') || 'RS';
+    const av = document.querySelector('.sidebar-footer .user-card .avatar');
+    const nm = document.querySelector('.sidebar-footer .user-name');
+    const rl = document.querySelector('.sidebar-footer .user-role');
+    if (av) av.textContent = initials;
+    if (nm) nm.textContent = user.name;
+    if (rl) rl.textContent = 'Registered Member';
+  }
+
+  function bindRegisterControls() {
+    const anotherBtn = document.getElementById('registerAnotherBtn');
+    if (anotherBtn) {
+      anotherBtn.addEventListener('click', () => {
+        ui.registeredAccount = null;
+        renderRoute('register');
+      });
+      return;
+    }
+
+    const form = document.getElementById('registerForm');
+    if (!form) return;
+
+    const nameEl = document.getElementById('regName');
+    const emailEl = document.getElementById('regEmail');
+    const codeEl = document.getElementById('regCountryCode');
+    const mobileEl = document.getElementById('regMobile');
+    const pwdEl = document.getElementById('regPassword');
+    const addrEl = document.getElementById('regAddress');
+    const termsEl = document.getElementById('regTerms');
+    const toggleBtn = document.getElementById('togglePwdBtn');
+
+    function setErr(fieldEl, errId, msg) {
+      const errEl = document.getElementById(errId);
+      if (errEl) errEl.textContent = msg || '';
+      if (fieldEl && fieldEl.type !== 'checkbox') {
+        fieldEl.classList.toggle('invalid', Boolean(msg));
+      }
+    }
+
+    if (toggleBtn && pwdEl) {
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdEl.type === 'password';
+        pwdEl.type = isPwd ? 'text' : 'password';
+        toggleBtn.innerHTML = icon(isPwd ? 'eyeOff' : 'eye', 16);
+        toggleBtn.setAttribute('aria-label', isPwd ? 'Hide password' : 'Show password');
+      });
+    }
+
+    if (mobileEl) {
+      mobileEl.addEventListener('input', () => {
+        mobileEl.value = mobileEl.value.replace(/[^\d\s-]/g, '').slice(0, 15);
+        setErr(mobileEl, 'errMobile', '');
+      });
+    }
+
+    if (pwdEl) {
+      pwdEl.addEventListener('input', () => {
+        const v = pwdEl.value;
+        const hasLen = v.length >= 8;
+        const hasUpper = /[A-Z]/.test(v);
+        const hasNumSym = /[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(v);
+        const hasMix = /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v) && /[^A-Za-z\d]/.test(v);
+
+        document.getElementById('ruleLen')?.classList.toggle('met', hasLen);
+        document.getElementById('ruleUpper')?.classList.toggle('met', hasUpper);
+        document.getElementById('ruleNum')?.classList.toggle('met', hasNumSym);
+
+        let score = 0;
+        if (hasLen) score += 1;
+        if (hasUpper) score += 1;
+        if (hasNumSym) score += 1;
+        if (hasMix && v.length >= 10) score += 1;
+
+        const clsMap = ['', 's-weak', 's-fair', 's-good', 's-strong'];
+        const lblMap = ['Enter password', 'Weak', 'Fair', 'Good', 'Strong'];
+        for (let i = 1; i <= 4; i++) {
+          const bar = document.getElementById(`pwdBar${i}`);
+          if (bar) bar.className = i <= score ? clsMap[score] : '';
+        }
+        const lbl = document.getElementById('pwdStrengthLabel');
+        if (lbl) lbl.textContent = v.length ? lblMap[Math.max(1, score)] : lblMap[0];
+        setErr(pwdEl, 'errPassword', '');
+      });
+    }
+
+    [
+      [nameEl, 'errName'],
+      [emailEl, 'errEmail'],
+      [addrEl, 'errAddress'],
+      [termsEl, 'errTerms']
+    ].forEach(([el, errId]) => {
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => setErr(el, errId, ''));
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      let valid = true;
+
+      const name = nameEl.value.trim();
+      const email = emailEl.value.trim().toLowerCase();
+      const digits = mobileEl.value.replace(/\D/g, '');
+      const mobile = `${codeEl ? codeEl.value : '+91'} ${digits}`;
+      const pwd = pwdEl.value;
+      const address = addrEl.value.trim();
+      const existing = state.registeredUsers || [];
+
+      if (name.length < 2) {
+        setErr(nameEl, 'errName', 'Please enter your full name (at least 2 characters).');
+        valid = false;
+      } else setErr(nameEl, 'errName', '');
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        setErr(emailEl, 'errEmail', 'Please enter a valid email address.');
+        valid = false;
+      } else if (existing.some((u) => u.email === email)) {
+        setErr(emailEl, 'errEmail', 'An account with this email is already registered.');
+        valid = false;
+      } else setErr(emailEl, 'errEmail', '');
+
+      if (digits.length < 7 || digits.length > 15) {
+        setErr(mobileEl, 'errMobile', 'Please enter a valid mobile number (7–15 digits).');
+        valid = false;
+      } else setErr(mobileEl, 'errMobile', '');
+
+      if (pwd.length < 8 || !/[A-Z]/.test(pwd) || !/[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pwd)) {
+        setErr(pwdEl, 'errPassword', 'Use 8+ characters with an uppercase letter and a number or symbol.');
+        valid = false;
+      } else setErr(pwdEl, 'errPassword', '');
+
+      if (address.length < 10) {
+        setErr(addrEl, 'errAddress', 'Please enter a complete address (at least 10 characters).');
+        valid = false;
+      } else setErr(addrEl, 'errAddress', '');
+
+      if (!termsEl.checked) {
+        setErr(termsEl, 'errTerms', 'Please accept the Terms of Service and Privacy Policy.');
+        valid = false;
+      } else setErr(termsEl, 'errTerms', '');
+
+      if (!valid) {
+        showToast('Please fix the highlighted fields');
+        return;
+      }
+
+      // Store safe profile metadata only (never persist plaintext passwords)
+      const account = { name, email, mobile, address, createdAt: new Date().toISOString() };
+      state.registeredUsers = [account, ...existing];
+      state.currentUser = account;
+      state.activity.unshift({
+        icon: 'users',
+        text: `<strong>${esc(name)}</strong> registered a new RESOLVEA account`,
+        time: 'Just now'
+      });
+      ui.registeredAccount = account;
+      persist();
+      syncActiveUserCard();
+      renderRoute('register');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Account created for ${name}`);
+    });
+  }
+
   function bindLandingControls() {
     const menuBtn = document.getElementById('landingMenuBtn');
     const mobileMenu = document.getElementById('landingMobileMenu');
@@ -905,12 +1082,13 @@
   window.addEventListener('hashchange', () => {
     const next = parseHash();
     renderRoute(next);
-    if (next === 'home') window.scrollTo({ top: 0, behavior: 'instant' });
+    if (next === 'home' || next === 'register') window.scrollTo({ top: 0, behavior: 'instant' });
   });
 
   /* Initial Boot */
   window.RSVIcons.hydrate(document);
   applyTheme(state.settings.theme);
+  syncActiveUserCard();
   updateShellBadges();
   renderRoute(parseHash());
 })();
