@@ -45,6 +45,7 @@
     eligStep: 1,
     docCategory: 'Security & Access',
     docFilter: 'all',
+    submitMode: 'edit',
     complaintDraft: null,
     complaintAttachments: [],
     lastSubmittedComplaint: null,
@@ -364,9 +365,106 @@
     if (anotherBtn) {
       anotherBtn.addEventListener('click', () => {
         ui.lastSubmittedComplaint = null;
+        ui.submitMode = 'edit';
         ui.complaintDraft = state.complaintDraft || null;
         ui.complaintAttachments = [];
         renderRoute('submit');
+      });
+      return;
+    }
+
+    /* Step 2: Review & Verify Screen Handlers */
+    if (ui.submitMode === 'review') {
+      const goBack = (focusId) => {
+        ui.submitMode = 'edit';
+        renderRoute('submit');
+        if (focusId) {
+          setTimeout(() => {
+            const el = document.getElementById(focusId);
+            if (el) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              if (typeof el.focus === 'function') el.focus();
+            }
+          }, 40);
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      };
+
+      document.getElementById('rvBackBtn')?.addEventListener('click', () => goBack());
+      document.getElementById('rvBackTopBtn')?.addEventListener('click', () => goBack());
+      document.querySelectorAll('[data-rv-edit]').forEach((btn) => {
+        btn.addEventListener('click', () => goBack(btn.dataset.rvEdit));
+      });
+
+      document.getElementById('rvConfirmSubmitBtn')?.addEventListener('click', () => {
+        const finalCheck = document.getElementById('rvFinalConfirm');
+        const errBox = document.getElementById('errRvConfirm');
+        if (finalCheck && !finalCheck.checked) {
+          if (errBox) errBox.textContent = 'Please confirm that you have verified all details before submitting.';
+          showToast('Please check the verification confirmation box');
+          return;
+        }
+        if (errBox) errBox.textContent = '';
+
+        const data = ui.complaintDraft;
+        if (!data) { goBack(); return; }
+
+        const catMeta = window.RSVData.CATEGORIES.find((c) => c.name === data.category) || window.RSVData.CATEGORIES[0];
+        const assigneeId = data.assigneeId || (
+          window.RSVData.TEAM.slice().sort((a, b) => a.capacity - b.capacity)[0].id
+        );
+        const id = `RSV-${state.nextCaseNum++}`;
+        const newCase = {
+          id,
+          title: data.title.trim(),
+          requester: data.organization.trim(),
+          complainantName: data.complainantName.trim(),
+          contactEmail: data.contactEmail.trim(),
+          contactPhone: data.contactPhone.trim(),
+          contactMethod: data.contactMethod,
+          category: data.category,
+          priority: data.priority,
+          status: 'open',
+          assigneeId,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          slaDue: `${catMeta.slaHours}h 00m`,
+          incidentDate: data.incidentDate ? data.incidentDate.replace('T', ' ') : '',
+          region: data.region.trim(),
+          referenceId: data.referenceId.trim(),
+          description: data.description.trim(),
+          desiredOutcome: data.desiredOutcome.trim(),
+          supportingLinks: data.supportingLinks.split('\n').map((s) => s.trim()).filter(Boolean),
+          additionalContacts: data.additionalContacts.trim(),
+          attachments: [...(ui.complaintAttachments || [])],
+          comments: []
+        };
+
+        state.cases.unshift(newCase);
+        state.activity.unshift({
+          icon: 'fileText',
+          text: `<strong>${esc(newCase.complainantName)}</strong> verified &amp; submitted complaint <strong>${id}</strong> (${esc(newCase.category)})`,
+          time: 'Just now'
+        });
+        state.notifications.unshift({
+          id: `n-${Date.now()}`,
+          title: `New Complaint — ${id}`,
+          body: newCase.title,
+          time: 'Just now',
+          unread: true,
+          caseId: id
+        });
+
+        delete state.complaintDraft;
+        ui.complaintDraft = null;
+        ui.complaintAttachments = [];
+        ui.submitMode = 'edit';
+        ui.lastSubmittedComplaint = newCase;
+        persist();
+        renderRoute('submit');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast(`Complaint ${id} verified & submitted`);
       });
       return;
     }
@@ -555,60 +653,14 @@
         return;
       }
 
-      const catMeta = window.RSVData.CATEGORIES.find((c) => c.name === data.category) || window.RSVData.CATEGORIES[0];
-      const assigneeId = data.assigneeId || (
-        window.RSVData.TEAM.slice().sort((a, b) => a.capacity - b.capacity)[0].id
-      );
-      const id = `RSV-${state.nextCaseNum++}`;
-      const newCase = {
-        id,
-        title: data.title.trim(),
-        requester: data.organization.trim(),
-        complainantName: data.complainantName.trim(),
-        contactEmail: data.contactEmail.trim(),
-        contactPhone: data.contactPhone.trim(),
-        contactMethod: data.contactMethod,
-        category: data.category,
-        priority: data.priority,
-        status: 'open',
-        assigneeId,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        slaDue: `${catMeta.slaHours}h 00m`,
-        incidentDate: data.incidentDate ? data.incidentDate.replace('T', ' ') : '',
-        region: data.region.trim(),
-        referenceId: data.referenceId.trim(),
-        description: data.description.trim(),
-        desiredOutcome: data.desiredOutcome.trim(),
-        supportingLinks: data.supportingLinks.split('\n').map((s) => s.trim()).filter(Boolean),
-        additionalContacts: data.additionalContacts.trim(),
-        attachments: [...(ui.complaintAttachments || [])],
-        comments: []
-      };
-
-      state.cases.unshift(newCase);
-      state.activity.unshift({
-        icon: 'fileText',
-        text: `<strong>${esc(newCase.complainantName)}</strong> submitted complaint <strong>${id}</strong> (${esc(newCase.category)})`,
-        time: 'Just now'
-      });
-      state.notifications.unshift({
-        id: `n-${Date.now()}`,
-        title: `New Complaint — ${id}`,
-        body: newCase.title,
-        time: 'Just now',
-        unread: true,
-        caseId: id
-      });
-
-      delete state.complaintDraft;
-      ui.complaintDraft = null;
-      ui.complaintAttachments = [];
-      ui.lastSubmittedComplaint = newCase;
+      // Save validated fields and open the Review & Verify step before final submission
+      ui.complaintDraft = data;
+      state.complaintDraft = data;
+      ui.submitMode = 'review';
       persist();
       renderRoute('submit');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast(`Complaint ${id} submitted successfully`);
+      showToast('Please verify your grievance details before submitting');
     });
   }
 
@@ -1153,7 +1205,7 @@
       { label: 'Go to Grievance Categories', sub: 'View', ic: 'grid', run: () => navigate('categories') },
       { label: 'Check Grievance Eligibility', sub: 'Quiz', ic: 'checkCircle', run: () => navigate('eligibility') },
       { label: 'Required Documents Checklist', sub: 'Docs', ic: 'fileCheck', run: () => navigate('documents') },
-      { label: 'Submit a Complaint', sub: 'Form', ic: 'fileText', run: () => { ui.lastSubmittedComplaint = null; navigate('submit'); } },
+      { label: 'Submit a Complaint', sub: 'Form', ic: 'fileText', run: () => { ui.lastSubmittedComplaint = null; ui.submitMode = 'edit'; navigate('submit'); } },
       { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
       { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
       { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },

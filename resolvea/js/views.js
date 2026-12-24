@@ -2771,8 +2771,30 @@ window.RSVViews = (function () {
   }
 
   /* ----------------------------------------------------------------------
-     14. SUBMIT COMPLAINT FORM (#submit) — Details & Supporting Information
+     14. SUBMIT COMPLAINT FORM (#submit) — Details, Review & Verification
      ---------------------------------------------------------------------- */
+  function submitStepper(activeStep) {
+    const items = [
+      { n: 1, lbl: 'Enter Details' },
+      { n: 2, lbl: 'Review & Verify' },
+      { n: 3, lbl: 'Submitted' }
+    ];
+    const pct = activeStep === 1 ? 0 : activeStep === 2 ? 50 : 100;
+    return `
+      <div class="card card-pad sub-stepper-card" aria-label="Submission progress">
+        <div class="elig-stepper" style="margin-bottom:10px">
+          ${items.map((it) => `
+            <div class="elig-step-dot ${activeStep === it.n ? 'active' : activeStep > it.n ? 'done' : ''}" style="cursor:default">
+              <span class="elig-dot-num">${activeStep > it.n ? icon('check', 13) : it.n}</span>
+              <span>${it.lbl}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="elig-prog-bar"><span style="width:${pct}%"></span></div>
+      </div>
+    `;
+  }
+
   function submit(state, ui) {
     const submitted = ui && ui.lastSubmittedComplaint;
     if (submitted) {
@@ -2781,6 +2803,7 @@ window.RSVViews = (function () {
       return `
         <section class="page-enter">
           <div class="sub-confirm-wrap">
+            ${submitStepper(3)}
             <div class="card sub-confirm-card">
               <div class="auth-success-icon" style="width:72px;height:72px;margin:0 auto 16px">${icon('checkCircle', 36)}</div>
               <span class="section-pill" style="margin-bottom:10px">Complaint Logged Successfully</span>
@@ -2838,12 +2861,227 @@ window.RSVViews = (function () {
     const reqDone = reqDocs.filter((doc) => state.docChecks && state.docChecks[doc.id]).length;
     const docPct = reqDocs.length ? Math.round((reqDone / reqDocs.length) * 100) : 0;
 
+    /* STEP 2: REVIEW & VERIFY BEFORE FINAL SUBMISSION */
+    if (ui && ui.submitMode === 'review') {
+      const assignedMember = d.assigneeId
+        ? window.RSVData.getMember(d.assigneeId)
+        : window.RSVData.TEAM.slice().sort((a, b) => a.capacity - b.capacity)[0];
+      const links = (d.supportingLinks || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      const methodLabel = selMethod === 'email' ? 'Email Updates' : selMethod === 'phone' ? 'Phone Call' : 'Portal Thread';
+      const incidentFmt = d.incidentDate ? d.incidentDate.replace('T', ' ') : 'Not specified';
+
+      return `
+        <section class="page-enter">
+          <div class="page-header">
+            <div>
+              <h1>Review &amp; Verify Grievance</h1>
+              <p>Carefully inspect all entered details and supporting evidence before final submission.</p>
+            </div>
+            <button type="button" class="btn btn-outline" id="rvBackTopBtn">
+              <span class="btn-icon">${icon('arrowLeft', 15)}</span>
+              <span>Back to Edit</span>
+            </button>
+          </div>
+
+          ${submitStepper(2)}
+
+          <div class="rv-banner">
+            <div class="rv-banner-main">
+              <span class="rv-banner-icon">${icon('shieldCheck', 24)}</span>
+              <div>
+                <h2>Final Verification Required</h2>
+                <p>Confirm the summary below is accurate. Once submitted, RESOLVEA generates a tracking ID and notifies the assigned authority desk immediately.</p>
+              </div>
+            </div>
+            <div class="rv-banner-pills">
+              <div class="rv-pill-box">
+                <small>Category</small>
+                <strong>${esc(catMeta.name)}</strong>
+              </div>
+              <div class="rv-pill-box">
+                <small>Target SLA</small>
+                <strong>${catMeta.slaHours}h</strong>
+              </div>
+              <div class="rv-pill-box">
+                <small>Priority</small>
+                <div>${prioBadge(selPrio)}</div>
+              </div>
+              <div class="rv-pill-box">
+                <small>Assigned Specialist</small>
+                <strong>${esc(assignedMember.name)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="rv-grid">
+            <div class="rv-main-col">
+              <!-- Card 1: Complainant & Contact -->
+              <article class="card rv-card">
+                <div class="rv-card-head">
+                  <div class="sub-section-head" style="margin:0;padding:0;border:none">
+                    <span class="sub-step-num">1</span>
+                    <div>
+                      <h2>Complainant &amp; Contact Information</h2>
+                      <p>Primary contact details for status notifications</p>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" data-rv-edit="cpName">
+                    <span>Edit</span>
+                  </button>
+                </div>
+                <div class="rv-fields-grid">
+                  <div class="rv-field"><small>Full Name</small><strong>${esc(d.complainantName)}</strong></div>
+                  <div class="rv-field"><small>Organization / Department</small><strong>${esc(d.organization)}</strong></div>
+                  <div class="rv-field"><small>Email Address</small><strong>${esc(d.contactEmail)}</strong></div>
+                  <div class="rv-field"><small>Mobile / Phone Number</small><strong>${esc(d.contactPhone || 'Not provided')}</strong></div>
+                  <div class="rv-field"><small>Preferred Contact Method</small><strong>${esc(methodLabel)}</strong></div>
+                </div>
+              </article>
+
+              <!-- Card 2: Complaint Details -->
+              <article class="card rv-card">
+                <div class="rv-card-head">
+                  <div class="sub-section-head" style="margin:0;padding:0;border:none">
+                    <span class="sub-step-num">2</span>
+                    <div>
+                      <h2>Complaint Details</h2>
+                      <p>Classification, timeline, and narrative summary</p>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" data-rv-edit="cpTitle">
+                    <span>Edit</span>
+                  </button>
+                </div>
+                <div class="rv-fields-grid">
+                  <div class="rv-field rv-full"><small>Complaint Title</small><strong style="font-size:15.5px">${esc(d.title)}</strong></div>
+                  <div class="rv-field"><small>Grievance Category</small><strong>${esc(selCat)}</strong></div>
+                  <div class="rv-field"><small>Severity / Priority</small><div>${prioBadge(selPrio)}</div></div>
+                  <div class="rv-field"><small>Date &amp; Time of Incident</small><strong class="tabular">${esc(incidentFmt)}</strong></div>
+                  <div class="rv-field"><small>Affected Region / System</small><strong>${esc(d.region || 'Not specified')}</strong></div>
+                  <div class="rv-field rv-full"><small>Prior Case / Reference ID</small><strong>${esc(d.referenceId || 'None provided')}</strong></div>
+                  <div class="rv-field rv-full">
+                    <small>Detailed Description</small>
+                    <div class="rv-prose">${esc(d.description)}</div>
+                  </div>
+                  <div class="rv-field rv-full">
+                    <small>Desired Resolution / Outcome</small>
+                    <div class="rv-prose ${d.desiredOutcome ? '' : 'rv-muted'}">${esc(d.desiredOutcome || 'No specific outcome stated.')}</div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Card 3: Supporting Information & Evidence -->
+              <article class="card rv-card">
+                <div class="rv-card-head">
+                  <div class="sub-section-head" style="margin:0;padding:0;border:none">
+                    <span class="sub-step-num">3</span>
+                    <div>
+                      <h2>Supporting Information &amp; Evidence</h2>
+                      <p>Encrypted attachments, reference URLs, and additional contacts</p>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" data-rv-edit="cpDropzone">
+                    <span>Edit</span>
+                  </button>
+                </div>
+
+                <div class="rv-evidence-block">
+                  <small class="rv-mini-label">Uploaded Supporting Documents (${attachments.length})</small>
+                  ${attachments.length ? `
+                    <div class="sub-file-list" style="margin-top:6px">
+                      ${attachments.map((f) => `
+                        <div class="sub-file-row sec-file-row">
+                          <span class="sub-file-ic">${icon(f.encrypted ? 'lock' : 'paperclip', 15)}</span>
+                          <div style="flex:1;min-width:0">
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                              <strong>${esc(f.name)}</strong>
+                              ${f.encrypted ? `<span class="sec-pill sec-pill-enc">${icon('lock', 10)} AES-256-GCM</span>` : ''}
+                              ${f.signatureVerified ? `<span class="sec-pill sec-pill-ok">${icon('check', 10)} Verified</span>` : ''}
+                            </div>
+                            <small>${esc(f.sizeLabel)} · ${esc(f.type || 'Document')}${f.shortHash ? ` · SHA-256: <span class="tabular">${esc(f.shortHash)}</span>` : ''}</small>
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : `<p class="rv-empty-note">No files attached. You can still upload encrypted documents later inside the case drawer.</p>`}
+                </div>
+
+                <div class="rv-fields-grid" style="margin-top:14px">
+                  <div class="rv-field rv-full">
+                    <small>Supporting Links / Log URLs</small>
+                    ${links.length
+                      ? `<div class="sub-file-chips" style="margin-top:4px">${links.map((lnk) => `<span class="tag">${esc(lnk)}</span>`).join('')}</div>`
+                      : `<strong class="rv-muted">None provided</strong>`}
+                  </div>
+                  <div class="rv-field rv-full">
+                    <small>Witness / Additional Contacts</small>
+                    <strong class="${d.additionalContacts ? '' : 'rv-muted'}">${esc(d.additionalContacts || 'None provided')}</strong>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Right Verification Checklist Rail -->
+            <aside class="sub-side-col">
+              <div class="card sub-rail-card sub-rail-navy">
+                <div class="sub-rail-kicker">Routing Preview</div>
+                <div style="display:flex;align-items:center;gap:10px;margin:10px 0 12px">
+                  <span class="cat-icon-box ${esc(catMeta.tone)}" style="width:40px;height:40px;border:1px solid rgba(186,230,253,0.28)">${icon(catMeta.icon, 18)}</span>
+                  <div>
+                    <strong style="color:#fff;font-size:15px;display:block">${esc(catMeta.name)}</strong>
+                    <span style="color:var(--sky-300);font-size:12px;font-weight:600">${catMeta.slaHours}h Target Resolution SLA</span>
+                  </div>
+                </div>
+                <div class="sub-rail-meta">
+                  <div><small>Primary Desk</small><strong>${esc(catMeta.authorities.primary)}</strong></div>
+                  <div><small>Escalation</small><strong>${esc(catMeta.authorities.escalation)}</strong></div>
+                  <div><small>Assigned To</small><strong>${esc(assignedMember.name)} (${esc(assignedMember.role)})</strong></div>
+                </div>
+              </div>
+
+              <div class="card sub-rail-card">
+                <h3 style="font-size:14.5px;margin-bottom:12px">Pre-Submission Checks</h3>
+                <div class="rv-checks-list">
+                  <div class="rv-check-item pass">${icon('checkCircle', 16)}<span>Required complaint fields validated</span></div>
+                  <div class="rv-check-item pass">${icon('shieldCheck', 16)}<span>Accuracy &amp; secret-redaction confirmed</span></div>
+                  <div class="rv-check-item ${attachments.length ? 'pass' : 'info'}">
+                    ${icon(attachments.length ? 'lock' : 'paperclip', 16)}
+                    <span>${attachments.length ? `${attachments.length} file${attachments.length === 1 ? '' : 's'} encrypted & verified` : 'Optional attachments: none added'}</span>
+                  </div>
+                  <div class="rv-check-item ${docPct === 100 ? 'pass' : 'warn'}">
+                    ${icon(docPct === 100 ? 'fileCheck' : 'alertTriangle', 16)}
+                    <span>Checklist readiness: ${reqDone}/${reqDocs.length} required (${docPct}%)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card sub-rail-card">
+                <label class="checkbox-row" for="rvFinalConfirm" style="margin-bottom:14px">
+                  <input id="rvFinalConfirm" type="checkbox" checked />
+                  <span>I have verified every detail above and want to submit this grievance to <strong>${esc(catMeta.authorities.primary.split('(')[0].trim())}</strong>.</span>
+                </label>
+                <span class="field-error" id="errRvConfirm" role="alert" style="display:block;margin-bottom:10px"></span>
+                <button type="button" id="rvConfirmSubmitBtn" class="btn btn-sky btn-lg btn-block">
+                  <span class="btn-icon">${icon('send', 16)}</span>
+                  <span>Confirm &amp; Submit</span>
+                </button>
+                <button type="button" id="rvBackBtn" class="btn btn-outline btn-block" style="margin-top:8px">
+                  <span class="btn-icon">${icon('arrowLeft', 15)}</span>
+                  <span>Go Back &amp; Edit</span>
+                </button>
+              </div>
+            </aside>
+          </div>
+        </section>
+      `;
+    }
+
     return `
       <section class="page-enter">
         <div class="page-header">
           <div>
             <h1>Submit a Complaint</h1>
-            <p>Provide clear complaint details and supporting information to speed up triage and SLA resolution.</p>
+            <p>Provide clear complaint details and supporting information. You will review everything before final submission.</p>
           </div>
           <div class="header-actions">
             <a href="#eligibility" class="btn btn-outline">
@@ -2856,6 +3094,8 @@ window.RSVViews = (function () {
             </a>
           </div>
         </div>
+
+        ${submitStepper(1)}
 
         <div class="sub-layout">
           <!-- Main Complaint Form -->
@@ -3063,8 +3303,8 @@ window.RSVViews = (function () {
                 <button type="button" class="btn btn-ghost" id="cpClearBtn">Clear Form</button>
               </div>
               <button type="submit" class="btn btn-sky btn-lg">
-                <span class="btn-icon">${icon('send', 16)}</span>
-                <span>Submit Complaint</span>
+                <span class="btn-icon">${icon('shieldCheck', 16)}</span>
+                <span>Review &amp; Verify</span>
               </button>
             </div>
           </form>
