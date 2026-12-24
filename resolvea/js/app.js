@@ -6,6 +6,7 @@
     dashboard: 'Dashboard',
     cases: 'Cases',
     categories: 'Categories',
+    eligibility: 'Eligibility Check',
     analytics: 'Analytics',
     team: 'Team',
     knowledge: 'Knowledge Base',
@@ -39,6 +40,14 @@
     catQuery: '',
     catSort: 'all',
     catLayout: 'guide',
+    eligStep: 1,
+    eligAnswers: {
+      category: 'Security & Access',
+      role: 'admin',
+      timeframe: '24h',
+      evidence: ['refs'],
+      impact: 'moderate'
+    },
     kbQuery: '',
     kbCategory: 'All',
     activeCaseId: null,
@@ -434,8 +443,10 @@
     modalDialog.innerHTML = '';
   }
 
-  function openNewCaseModal(defaultCategory) {
+  function openNewCaseModal(defaultCategory, defaultPriority, defaultDesc) {
     const preselect = typeof defaultCategory === 'string' ? defaultCategory : '';
+    const prePrio = typeof defaultPriority === 'string' ? defaultPriority : 'medium';
+    const preDesc = typeof defaultDesc === 'string' ? defaultDesc : '';
     openModal(`
       <div class="modal-head">
         <h2 id="modalTitle">Create New Case</h2>
@@ -460,10 +471,10 @@
           <div class="form-field">
             <label class="form-label" for="ncPriority">Priority</label>
             <select id="ncPriority" class="select">
-              <option value="urgent">Urgent</option>
-              <option value="high">High</option>
-              <option value="medium" selected>Medium</option>
-              <option value="low">Low</option>
+              <option value="urgent" ${prePrio === 'urgent' ? 'selected' : ''}>Urgent</option>
+              <option value="high" ${prePrio === 'high' ? 'selected' : ''}>High</option>
+              <option value="medium" ${prePrio === 'medium' ? 'selected' : ''}>Medium</option>
+              <option value="low" ${prePrio === 'low' ? 'selected' : ''}>Low</option>
             </select>
           </div>
           <div class="form-field">
@@ -474,7 +485,7 @@
           </div>
           <div class="form-field full">
             <label class="form-label" for="ncDesc">Description</label>
-            <textarea id="ncDesc" class="textarea" placeholder="Describe impact, reproduction steps, or urgency context..."></textarea>
+            <textarea id="ncDesc" class="textarea" placeholder="Describe impact, reproduction steps, or urgency context...">${esc(preDesc)}</textarea>
           </div>
         </div>
         <div class="modal-foot">
@@ -697,6 +708,7 @@
       { label: 'Go to Dashboard', sub: 'View', ic: 'layoutDashboard', run: () => navigate('dashboard') },
       { label: 'Go to Cases Queue', sub: 'View', ic: 'inbox', run: () => navigate('cases') },
       { label: 'Go to Grievance Categories', sub: 'View', ic: 'grid', run: () => navigate('categories') },
+      { label: 'Check Grievance Eligibility', sub: 'Quiz', ic: 'checkCircle', run: () => navigate('eligibility') },
       { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
       { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
       { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },
@@ -861,6 +873,64 @@
 
     const openCatBtn = target.closest('[data-open-category]');
     if (openCatBtn) { openCategoryModal(openCatBtn.dataset.openCategory); return; }
+
+    /* Eligibility Questionnaire Controls */
+    const eligPick = target.closest('[data-elig-pick]');
+    if (eligPick) {
+      ui.eligAnswers[eligPick.dataset.eligPick] = eligPick.dataset.eligVal;
+      renderRoute('eligibility');
+      return;
+    }
+
+    const eligToggle = target.closest('[data-elig-toggle]');
+    if (eligToggle) {
+      const val = eligToggle.dataset.eligVal;
+      let cur = Array.isArray(ui.eligAnswers.evidence) ? [...ui.eligAnswers.evidence] : [];
+      if (val === 'none') {
+        cur = ['none'];
+      } else {
+        cur = cur.filter((x) => x !== 'none');
+        if (cur.includes(val)) cur = cur.filter((x) => x !== val);
+        else cur.push(val);
+      }
+      ui.eligAnswers.evidence = cur;
+      renderRoute('eligibility');
+      return;
+    }
+
+    const eligGoto = target.closest('[data-elig-goto]');
+    if (eligGoto) {
+      ui.eligStep = Number(eligGoto.dataset.eligGoto) || 1;
+      renderRoute('eligibility');
+      return;
+    }
+
+    if (target.closest('[data-elig-prev]')) {
+      ui.eligStep = Math.max(1, (ui.eligStep || 1) - 1);
+      renderRoute('eligibility');
+      return;
+    }
+
+    if (target.closest('[data-elig-next]')) {
+      ui.eligStep = Math.min(6, (ui.eligStep || 1) + 1);
+      renderRoute('eligibility');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (target.closest('[data-elig-reset]')) {
+      ui.eligStep = 1;
+      ui.eligAnswers = { category: window.RSVData.CATEGORIES[0].name, role: 'admin', timeframe: '24h', evidence: ['refs'], impact: 'moderate' };
+      renderRoute('eligibility');
+      return;
+    }
+
+    if (target.closest('[data-elig-submit]')) {
+      const res = window.RSVViews.evaluateEligibility(ui.eligAnswers);
+      const summary = `[Eligibility Check: ${res.verdictLabel} (${res.score}% match) | Role: ${ui.eligAnswers.role} | Timeframe: ${ui.eligAnswers.timeframe}]`;
+      openNewCaseModal(res.cat.name, res.recPriority, `${summary}\n\n`);
+      return;
+    }
 
     const filterCatBtn = target.closest('[data-filter-category]');
     if (filterCatBtn) {

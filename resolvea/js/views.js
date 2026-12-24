@@ -2094,6 +2094,10 @@ window.RSVViews = (function () {
               <button data-cat-layout="guide" class="${layout === 'guide' ? 'active' : ''}">${icon('bookOpen', 14)}<span>Detailed Guide</span></button>
               <button data-cat-layout="cards" class="${layout === 'cards' ? 'active' : ''}">${icon('grid', 14)}<span>Cards</span></button>
             </div>
+            <a href="#eligibility" class="btn btn-outline">
+              <span class="btn-icon">${icon('checkCircle', 16)}</span>
+              <span>Check Eligibility</span>
+            </a>
             <button class="btn btn-primary" data-action="new-case">
               <span class="btn-icon">${icon('plus', 16)}</span>
               <span>Submit Grievance</span>
@@ -2247,10 +2251,349 @@ window.RSVViews = (function () {
     `;
   }
 
+  /* ----------------------------------------------------------------------
+     12. INTERACTIVE GRIEVANCE ELIGIBILITY QUESTIONNAIRE (#eligibility)
+     ---------------------------------------------------------------------- */
+  function evaluateEligibility(answers) {
+    const cat = window.RSVData.CATEGORIES.find((c) => c.name === answers.category) || window.RSVData.CATEGORIES[0];
+    const checks = [];
+    let score = 0;
+
+    // 1. Role & Standing (30 pts)
+    if (answers.role === 'external') {
+      checks.push({ status: 'fail', title: 'Role & Standing', detail: 'External or unauthorized guests cannot submit directly without an active account owner or workspace sponsor.' });
+    } else if (
+      (cat.name === 'Security & Access' && answers.role === 'member') ||
+      (cat.name === 'Billing & Accounts' && answers.role === 'member')
+    ) {
+      score += 20;
+      checks.push({ status: 'warn', title: 'Role & Standing', detail: `${cat.name} requests normally require admin or designated billing contact approval.` });
+    } else {
+      score += 30;
+      checks.push({ status: 'pass', title: 'Role & Standing', detail: `Your selected role is authorized to file grievances under ${cat.name}.` });
+    }
+
+    // 2. Timeframe Window (30 pts)
+    if (answers.timeframe === '24h' || answers.timeframe === '30d') {
+      score += 30;
+      checks.push({ status: 'pass', title: 'Filing Timeframe', detail: 'Within the standard active resolution and SLA eligibility window.' });
+    } else if (answers.timeframe === '60d') {
+      if (cat.name === 'Billing & Accounts') {
+        score += 30;
+        checks.push({ status: 'pass', title: 'Filing Timeframe', detail: 'Billing disputes remain eligible for review up to 60 days from invoice issuance.' });
+      } else {
+        score += 15;
+        checks.push({ status: 'warn', title: 'Filing Timeframe', detail: 'Outside the standard 30-day appeal/SLA window — eligible for exception review only.' });
+      }
+    } else {
+      checks.push({ status: 'fail', title: 'Filing Timeframe', detail: 'Issues older than 60 days fall outside standard policy and require archival or executive exception approval.' });
+    }
+
+    // 3. Supporting Evidence (25 pts)
+    const ev = Array.isArray(answers.evidence) ? answers.evidence : [];
+    const realEv = ev.filter((x) => x !== 'none');
+    if (realEv.length >= 2) {
+      score += 25;
+      checks.push({ status: 'pass', title: 'Supporting Documentation', detail: `${realEv.length} supporting items ready — enables rapid triage and verification.` });
+    } else if (realEv.length === 1) {
+      score += 14;
+      checks.push({ status: 'warn', title: 'Supporting Documentation', detail: 'Partial evidence ready. Adding IDs or screenshots helps avoid pending delays.' });
+    } else {
+      checks.push({ status: 'warn', title: 'Supporting Documentation', detail: 'No supporting documentation selected yet — expect follow-up questions during triage.' });
+    }
+
+    // 4. Scope & Priority Impact (15 pts)
+    const prioMap = { critical: 'urgent', high: 'high', moderate: 'medium', low: 'low' };
+    const recPriority = prioMap[answers.impact] || 'medium';
+    score += 15;
+    checks.push({ status: 'pass', title: 'Impact Classification', detail: `Mapped to ${recPriority.toUpperCase()} priority under the ${cat.slaHours}h target SLA queue.` });
+
+    let verdict = 'eligible';
+    let verdictLabel = 'Eligible to Submit';
+    let verdictDesc = `Your request meets RESOLVEA’s guidelines for ${cat.name} and can be submitted immediately for fast-track triage.`;
+    if (score < 45 || answers.role === 'external' && answers.timeframe === 'older') {
+      verdict = 'ineligible';
+      verdictLabel = 'Not Eligible Under Standard Policy';
+      verdictDesc = 'One or more core eligibility requirements were not met. Review the recommendations below or contact the responsible authority desk.';
+    } else if (score < 80 || checks.some((c) => c.status === 'fail')) {
+      verdict = 'conditional';
+      verdictLabel = 'Conditionally Eligible';
+      verdictDesc = 'Your grievance can be reviewed, though missing approvals, evidence, or timeframe rules may require secondary verification.';
+    }
+
+    return { cat, score, verdict, verdictLabel, verdictDesc, checks, recPriority };
+  }
+
+  function eligibility(state, ui) {
+    const step = ui.eligStep || 1;
+    const answers = ui.eligAnswers || {
+      category: window.RSVData.CATEGORIES[0].name,
+      role: 'member',
+      timeframe: '24h',
+      evidence: ['refs'],
+      impact: 'moderate'
+    };
+
+    const stepsMeta = [
+      { n: 1, lbl: 'Category' },
+      { n: 2, lbl: 'Role' },
+      { n: 3, lbl: 'Timeframe' },
+      { n: 4, lbl: 'Evidence' },
+      { n: 5, lbl: 'Impact' }
+    ];
+
+    if (step === 6) {
+      const res = evaluateEligibility(answers);
+      return `
+        <section class="page-enter">
+          <div class="page-header">
+            <div>
+              <h1>Eligibility Assessment Result</h1>
+              <p>Based on your responses for <strong>${esc(res.cat.name)}</strong>.</p>
+            </div>
+            <button type="button" class="btn btn-outline" data-elig-reset>
+              <span class="btn-icon">${icon('refresh', 15)}</span>
+              <span>Retake Check</span>
+            </button>
+          </div>
+
+          <div class="elig-result-wrap">
+            <div class="card elig-verdict-card elig-verdict-${res.verdict}">
+              <div class="elig-verdict-top">
+                <div class="elig-verdict-icon">
+                  ${icon(res.verdict === 'eligible' ? 'checkCircle' : res.verdict === 'conditional' ? 'alertTriangle' : 'x', 30)}
+                </div>
+                <div style="flex:1;min-width:0">
+                  <span class="elig-verdict-pill">${esc(res.verdict === 'eligible' ? 'Approved Path' : res.verdict === 'conditional' ? 'Review Required' : 'Outside Standard Policy')}</span>
+                  <h2>${esc(res.verdictLabel)}</h2>
+                  <p>${esc(res.verdictDesc)}</p>
+                </div>
+                <div class="elig-score-ring">
+                  <strong>${res.score}%</strong>
+                  <small>Policy Match</small>
+                </div>
+              </div>
+
+              <div class="elig-cta-bar">
+                <button type="button" class="btn ${res.verdict === 'ineligible' ? 'btn-outline' : 'btn-sky'} btn-lg" data-elig-submit>
+                  <span class="btn-icon">${icon('plus', 17)}</span>
+                  <span>${res.verdict === 'ineligible' ? 'Submit Exception Request' : 'Proceed to Submit Grievance'}</span>
+                </button>
+                <button type="button" class="btn btn-outline btn-lg" data-open-category="${esc(res.cat.name)}">
+                  <span class="btn-icon">${icon('bookOpen', 16)}</span>
+                  <span>View Full Category Guide</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="elig-result-grid">
+              <article class="card card-pad">
+                <h3 style="font-size:16px;margin-bottom:14px">Criteria Breakdown</h3>
+                <div class="elig-check-rows">
+                  ${res.checks.map((ch) => `
+                    <div class="elig-check-row elig-ch-${ch.status}">
+                      <span class="elig-ch-badge">${icon(ch.status === 'pass' ? 'check' : ch.status === 'warn' ? 'alertTriangle' : 'x', 14)}</span>
+                      <div>
+                        <strong>${esc(ch.title)}</strong>
+                        <p>${esc(ch.detail)}</p>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </article>
+
+              <article class="card card-pad">
+                <h3 style="font-size:16px;margin-bottom:14px">Routing &amp; Authority</h3>
+                <div class="cat-auth-stack">
+                  <div class="cat-auth-item">
+                    <small>Matched Category &amp; Priority</small>
+                    <strong style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px">
+                      <span>${esc(res.cat.name)}</span>
+                      ${prioBadge(res.recPriority)}
+                    </strong>
+                  </div>
+                  <div class="cat-auth-item">
+                    <small>Primary Handling Authority</small>
+                    <strong>${esc(res.cat.authorities.primary)}</strong>
+                  </div>
+                  <div class="cat-auth-item">
+                    <small>Escalation Authority</small>
+                    <strong>${esc(res.cat.authorities.escalation)}</strong>
+                  </div>
+                  <div class="cat-auth-item">
+                    <small>Contact Desk</small>
+                    <strong>${esc(res.cat.authorities.contact)}</strong>
+                    <span>${esc(res.cat.authorities.reviewWindow)}</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <article class="card card-pad">
+              <h3 style="font-size:16px;margin-bottom:14px">Recommended Next Steps</h3>
+              <ol class="elig-steps-grid">
+                ${res.cat.procedures.map((p, i) => `
+                  <li>
+                    <span class="cat-step-num">${i + 1}</span>
+                    <span>${esc(p)}</span>
+                  </li>
+                `).join('')}
+              </ol>
+            </article>
+          </div>
+        </section>
+      `;
+    }
+
+    const activeCat = window.RSVData.CATEGORIES.find((c) => c.name === answers.category) || window.RSVData.CATEGORIES[0];
+    const pct = Math.round(((step - 1) / 5) * 100);
+
+    let stepBody = '';
+    if (step === 1) {
+      stepBody = `
+        <h2 class="elig-q">Which category best matches your grievance?</h2>
+        <p class="elig-q-sub">Select the domain closest to your issue so we can apply the right eligibility rules and SLA window.</p>
+        <div class="elig-cat-grid">
+          ${window.RSVData.CATEGORIES.map((c) => `
+            <button type="button" class="elig-option ${answers.category === c.name ? 'selected' : ''}" data-elig-pick="category" data-elig-val="${esc(c.name)}">
+              <span class="cat-icon-box ${esc(c.tone)}" style="width:38px;height:38px;border-radius:10px">${icon(c.icon, 18)}</span>
+              <div style="text-align:left;min-width:0">
+                <strong>${esc(c.name)}</strong>
+                <small>${c.slaHours}h SLA · ${esc(c.examples[0])}</small>
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 2) {
+      stepBody = `
+        <h2 class="elig-q">What is your role or standing for this request?</h2>
+        <p class="elig-q-sub">Some categories (like Security or Billing) require designated admin or owner authorization.</p>
+        <div class="elig-opt-list">
+          ${[
+            { val: 'admin', ic: 'shieldCheck', title: 'Workspace Admin / IT / Security Contact', sub: 'Authorized to approve tenant, role, and technical escalations.' },
+            { val: 'billing', ic: 'creditCard', title: 'Billing Contact / Account Owner', sub: 'Designated owner for invoices, credits, contracts, and POs.' },
+            { val: 'member', ic: 'user', title: 'Workspace Member / Affected User', sub: 'Regular user experiencing a workflow, latency, or service issue.' },
+            { val: 'external', ic: 'globe', title: 'External / Unauthorized Guest', sub: 'No active workspace membership or sponsor approval yet.' }
+          ].map((o) => `
+            <button type="button" class="elig-option elig-option-row ${answers.role === o.val ? 'selected' : ''}" data-elig-pick="role" data-elig-val="${o.val}">
+              <span class="elig-opt-ic">${icon(o.ic, 19)}</span>
+              <div style="text-align:left"><strong>${o.title}</strong><small>${o.sub}</small></div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 3) {
+      stepBody = `
+        <h2 class="elig-q">When did this issue occur?</h2>
+        <p class="elig-q-sub">Filing timelines determine whether your grievance qualifies for standard SLA handling or exception review.</p>
+        <div class="elig-opt-list">
+          ${[
+            { val: '24h', ic: 'zap', title: 'Active right now / within 24 hours', sub: 'Qualifies for immediate active queue triage.' },
+            { val: '30d', ic: 'clock', title: 'Within the past 30 days', sub: 'Eligible for full SLA, quality, and appeal reviews.' },
+            { val: '60d', ic: 'barChart', title: '31 to 60 days ago', sub: 'Eligible for Billing disputes; exception review for other queues.' },
+            { val: 'older', ic: 'alertTriangle', title: 'More than 60 days ago', sub: 'Outside standard policy window; archival review may be required.' }
+          ].map((o) => `
+            <button type="button" class="elig-option elig-option-row ${answers.timeframe === o.val ? 'selected' : ''}" data-elig-pick="timeframe" data-elig-val="${o.val}">
+              <span class="elig-opt-ic">${icon(o.ic, 19)}</span>
+              <div style="text-align:left"><strong>${o.title}</strong><small>${o.sub}</small></div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else if (step === 4) {
+      const ev = Array.isArray(answers.evidence) ? answers.evidence : [];
+      stepBody = `
+        <h2 class="elig-q">Which supporting details do you have ready?</h2>
+        <p class="elig-q-sub">Select all that apply. Providing accurate context helps <strong>${esc(activeCat.authorities.primary.split('(')[0].trim())}</strong> resolve faster.</p>
+        <div class="elig-opt-list">
+          ${[
+            { val: 'refs', title: 'IDs & Reference Numbers', sub: 'Tenant ID, invoice/PO number, event UUID, or prior RSV-XXXX case ID.' },
+            { val: 'screenshots', title: 'Screenshots, Logs, or Timestamps', sub: 'Error banner screenshot, UTC time window, or sample export snippet.' },
+            { val: 'approval', title: 'Manager or Account Owner Approval', sub: 'Written confirmation for role changes, credits, or escalations.' },
+            { val: 'none', title: 'I don’t have supporting details ready yet', sub: 'You can still check conditional eligibility and gather items later.' }
+          ].map((o) => `
+            <button type="button" class="elig-option elig-option-row ${ev.includes(o.val) ? 'selected' : ''}" data-elig-toggle="evidence" data-elig-val="${o.val}">
+              <span class="elig-check-box">${ev.includes(o.val) ? icon('check', 14) : ''}</span>
+              <div style="text-align:left"><strong>${o.title}</strong><small>${o.sub}</small></div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    } else {
+      stepBody = `
+        <h2 class="elig-q">How severe is the current impact?</h2>
+        <p class="elig-q-sub">This recommends the right priority tier and SLA response window for your submission.</p>
+        <div class="elig-opt-list">
+          ${[
+            { val: 'critical', prio: 'urgent', title: 'Critical — Outage, security risk, or all users blocked', sub: 'Routes immediately with Urgent priority escalation.' },
+            { val: 'high', prio: 'high', title: 'High — Major workflow disrupted or active SLA risk', sub: 'Prioritized ahead of routine operational queues.' },
+            { val: 'moderate', prio: 'medium', title: 'Moderate — Partial issue or temporary workaround exists', sub: 'Standard resolution window applies.' },
+            { val: 'low', prio: 'low', title: 'Low — Minor mismatch, onboarding, or feedback', sub: 'Handled within standard scheduled queue.' }
+          ].map((o) => `
+            <button type="button" class="elig-option elig-option-row ${answers.impact === o.val ? 'selected' : ''}" data-elig-pick="impact" data-elig-val="${o.val}">
+              <div style="text-align:left;flex:1"><strong>${o.title}</strong><small>${o.sub}</small></div>
+              ${prioBadge(o.prio)}
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Grievance Eligibility Questionnaire</h1>
+            <p>Answer 5 quick questions to confirm eligibility, required evidence, handling authority, and priority.</p>
+          </div>
+          <a href="#categories" class="btn btn-outline">
+            <span class="btn-icon">${icon('bookOpen', 15)}</span>
+            <span>Browse Guidelines</span>
+          </a>
+        </div>
+
+        <div class="elig-shell">
+          <!-- Step Indicator -->
+          <div class="card card-pad elig-progress-card">
+            <div class="elig-stepper">
+              ${stepsMeta.map((s) => `
+                <button type="button" class="elig-step-dot ${step === s.n ? 'active' : step > s.n ? 'done' : ''}" data-elig-goto="${s.n}">
+                  <span class="elig-dot-num">${step > s.n ? icon('check', 13) : s.n}</span>
+                  <span class="hide-xs">${s.lbl}</span>
+                </button>
+              `).join('')}
+            </div>
+            <div class="elig-prog-bar"><span style="width:${pct}%"></span></div>
+          </div>
+
+          <!-- Active Question Card -->
+          <div class="card elig-card">
+            <div class="elig-step-kicker">Step ${step} of 5 · ${esc(stepsMeta[step - 1].lbl)}</div>
+            ${stepBody}
+
+            <div class="elig-nav-foot">
+              <button type="button" class="btn btn-outline" data-elig-prev ${step === 1 ? 'disabled' : ''}>
+                <span class="btn-icon">${icon('arrowLeft', 15)}</span>
+                <span>Previous</span>
+              </button>
+              <button type="button" class="btn btn-primary" data-elig-next>
+                <span>${step === 5 ? 'Check Eligibility' : 'Continue'}</span>
+                <span class="btn-icon">${icon(step === 5 ? 'checkCircle' : 'arrowRight', 16)}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
   return {
     dashboard,
     cases,
     categories,
+    eligibility,
+    evaluateEligibility,
     analytics,
     team,
     knowledge,
