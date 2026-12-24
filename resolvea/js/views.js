@@ -2770,6 +2770,344 @@ window.RSVViews = (function () {
     `;
   }
 
+  /* ----------------------------------------------------------------------
+     14. SUBMIT COMPLAINT FORM (#submit) — Details & Supporting Information
+     ---------------------------------------------------------------------- */
+  function submit(state, ui) {
+    const submitted = ui && ui.lastSubmittedComplaint;
+    if (submitted) {
+      const m = window.RSVData.getMember(submitted.assigneeId);
+      const files = Array.isArray(submitted.attachments) ? submitted.attachments : [];
+      return `
+        <section class="page-enter">
+          <div class="sub-confirm-wrap">
+            <div class="card sub-confirm-card">
+              <div class="auth-success-icon" style="width:72px;height:72px;margin:0 auto 16px">${icon('checkCircle', 36)}</div>
+              <span class="section-pill" style="margin-bottom:10px">Complaint Logged Successfully</span>
+              <h1>Reference ID: <span style="color:var(--sky-600)">${esc(submitted.id)}</span></h1>
+              <p class="sub-confirm-sub">Your complaint and supporting details have been recorded and routed to <strong>${esc(m.name)}</strong> (${esc(submitted.category)}).</p>
+
+              <div class="sub-confirm-grid">
+                <div><small>Complaint Title</small><strong>${esc(submitted.title)}</strong></div>
+                <div><small>Complainant</small><strong>${esc(submitted.complainantName || submitted.requester)}</strong></div>
+                <div><small>Organization</small><strong>${esc(submitted.requester)}</strong></div>
+                <div><small>Priority &amp; SLA</small><strong style="display:inline-flex;align-items:center;gap:8px">${prioBadge(submitted.priority)}<span>${esc(submitted.slaDue)}</span></strong></div>
+                <div><small>Contact</small><strong>${esc(submitted.contactEmail || '—')}${submitted.contactPhone ? ` · ${esc(submitted.contactPhone)}` : ''}</strong></div>
+                <div><small>Preferred Method</small><strong style="text-transform:capitalize">${esc(submitted.contactMethod || 'email')}</strong></div>
+                ${submitted.incidentDate ? `<div><small>Incident Date</small><strong>${esc(submitted.incidentDate)}</strong></div>` : ''}
+                ${submitted.region ? `<div><small>Affected System / Region</small><strong>${esc(submitted.region)}</strong></div>` : ''}
+              </div>
+
+              ${files.length ? `
+                <div class="sub-confirm-files">
+                  <small style="display:block;font-weight:700;color:var(--slate-500);text-transform:uppercase;font-size:11px;letter-spacing:0.05em;margin-bottom:8px">Attached Evidence (${files.length})</small>
+                  <div class="sub-file-chips">
+                    ${files.map((f) => `<span class="tag">${icon('paperclip', 12)} ${esc(f.name)} (${esc(f.sizeLabel)})</span>`).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="sub-confirm-actions">
+                <button type="button" class="btn btn-sky btn-lg" data-open-case="${esc(submitted.id)}">
+                  <span>Open Case Timeline</span>
+                  <span class="btn-icon">${icon('arrowRight', 17)}</span>
+                </button>
+                <a href="#cases" class="btn btn-outline btn-lg">View All Cases</a>
+                <button type="button" class="btn btn-ghost btn-lg" id="subNewAnotherBtn">Submit Another Complaint</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    const d = (ui && ui.complaintDraft) || {};
+    const user = state.currentUser || {};
+    const selCat = d.category || window.RSVData.CATEGORIES[0].name;
+    const selPrio = d.priority || 'medium';
+    const selMethod = d.contactMethod || 'email';
+    const attachments = Array.isArray(ui && ui.complaintAttachments) ? ui.complaintAttachments : [];
+    const catMeta = window.RSVData.CATEGORIES.find((c) => c.name === selCat) || window.RSVData.CATEGORIES[0];
+
+    // Document readiness from #documents
+    const catDocs = [
+      ...(window.RSVData.DOCUMENTS_BY_CATEGORY[selCat] || []),
+      ...((state.customDocs && state.customDocs[selCat]) || [])
+    ];
+    const reqDocs = catDocs.filter((doc) => doc.required);
+    const reqDone = reqDocs.filter((doc) => state.docChecks && state.docChecks[doc.id]).length;
+    const docPct = reqDocs.length ? Math.round((reqDone / reqDocs.length) * 100) : 0;
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Submit a Complaint</h1>
+            <p>Provide clear complaint details and supporting information to speed up triage and SLA resolution.</p>
+          </div>
+          <div class="header-actions">
+            <a href="#eligibility" class="btn btn-outline">
+              <span class="btn-icon">${icon('checkCircle', 15)}</span>
+              <span>Eligibility Check</span>
+            </a>
+            <a href="#documents" class="btn btn-outline">
+              <span class="btn-icon">${icon('fileCheck', 15)}</span>
+              <span>Documents Checklist</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="sub-layout">
+          <!-- Main Complaint Form -->
+          <form id="complaintForm" class="sub-form-col" novalidate>
+            <!-- Section 1: Complainant & Contact -->
+            <div class="card sub-section">
+              <div class="sub-section-head">
+                <span class="sub-step-num">1</span>
+                <div>
+                  <h2>Complainant &amp; Contact Information</h2>
+                  <p>Who is filing this complaint and how should our authority desk reach you?</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-field">
+                  <label class="form-label" for="cpName">Full Name <span class="req">*</span></label>
+                  <input id="cpName" class="input" type="text" placeholder="e.g., Ananya Menon" value="${esc(d.complainantName !== undefined ? d.complainantName : (user.name || ''))}" required />
+                  <span class="field-error" id="errCpName" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpOrg">Organization / Department <span class="req">*</span></label>
+                  <input id="cpOrg" class="input" type="text" placeholder="e.g., Northstar Logistics" value="${esc(d.organization || '')}" required />
+                  <span class="field-error" id="errCpOrg" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpEmail">Email Address <span class="req">*</span></label>
+                  <input id="cpEmail" class="input" type="email" placeholder="you@company.com" value="${esc(d.contactEmail !== undefined ? d.contactEmail : (user.email || ''))}" required />
+                  <span class="field-error" id="errCpEmail" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpPhone">Mobile / Phone Number</label>
+                  <input id="cpPhone" class="input tabular" type="tel" placeholder="+91 9876543210" value="${esc(d.contactPhone !== undefined ? d.contactPhone : (user.mobile || ''))}" />
+                  <span class="field-error" id="errCpPhone" role="alert"></span>
+                </div>
+
+                <div class="form-field full">
+                  <span class="form-label">Preferred Contact Method</span>
+                  <div class="sub-radio-row" role="radiogroup" aria-label="Preferred contact method">
+                    ${['email', 'phone', 'portal'].map((m) => `
+                      <label class="sub-radio-pill ${selMethod === m ? 'active' : ''}">
+                        <input type="radio" name="cpContactMethod" value="${m}" ${selMethod === m ? 'checked' : ''} />
+                        <span>${m === 'email' ? 'Email Updates' : m === 'phone' ? 'Phone Call' : 'Portal Thread'}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: Complaint Details -->
+            <div class="card sub-section">
+              <div class="sub-section-head">
+                <span class="sub-step-num">2</span>
+                <div>
+                  <h2>Complaint Details</h2>
+                  <p>Describe what happened, the category, urgency, and when the issue occurred.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-field full">
+                  <label class="form-label" for="cpTitle">Complaint Title <span class="req">*</span></label>
+                  <input id="cpTitle" class="input" type="text" maxlength="120" placeholder="Short, specific summary (e.g., Duplicate invoice webhook retries on EU tenant)" value="${esc(d.title || '')}" required />
+                  <span class="field-error" id="errCpTitle" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpCategory">Grievance Category <span class="req">*</span></label>
+                  <select id="cpCategory" class="select">
+                    ${window.RSVData.CATEGORIES.map((c) => `<option value="${esc(c.name)}" ${selCat === c.name ? 'selected' : ''}>${esc(c.name)} (${c.slaHours}h SLA)</option>`).join('')}
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpAssignee">Assign To Specialist</label>
+                  <select id="cpAssignee" class="select">
+                    <option value="">Auto-assign by workload</option>
+                    ${window.RSVData.TEAM.map((tm) => `<option value="${tm.id}" ${d.assigneeId === tm.id ? 'selected' : ''}>${esc(tm.name)} (${esc(tm.specialty)})</option>`).join('')}
+                  </select>
+                </div>
+
+                <div class="form-field full">
+                  <span class="form-label">Priority / Severity <span class="req">*</span></span>
+                  <div class="sub-prio-grid" role="radiogroup" aria-label="Priority level">
+                    ${[
+                      { v: 'urgent', lbl: 'Urgent', desc: 'Outage / critical risk' },
+                      { v: 'high', lbl: 'High', desc: 'Major disruption' },
+                      { v: 'medium', lbl: 'Medium', desc: 'Partial impact' },
+                      { v: 'low', lbl: 'Low', desc: 'Minor / routine' }
+                    ].map((p) => `
+                      <label class="sub-prio-card ${selPrio === p.v ? 'active' : ''}" data-prio="${p.v}">
+                        <input type="radio" name="cpPriority" value="${p.v}" ${selPrio === p.v ? 'checked' : ''} />
+                        <strong>${p.lbl}</strong>
+                        <small>${p.desc}</small>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpIncidentDate">Date &amp; Time of Incident</label>
+                  <input id="cpIncidentDate" class="input" type="datetime-local" value="${esc(d.incidentDate || '')}" />
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="cpRegion">Affected Region / System</label>
+                  <input id="cpRegion" class="input" type="text" placeholder="e.g., EU-West, Billing Portal, APAC" value="${esc(d.region || '')}" />
+                </div>
+
+                <div class="form-field full">
+                  <label class="form-label" for="cpRefId">Prior Case / Reference ID (optional)</label>
+                  <input id="cpRefId" class="input" type="text" placeholder="e.g., RSV-1042, Invoice #8821, PO-4402" value="${esc(d.referenceId || '')}" />
+                </div>
+
+                <div class="form-field full">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <label class="form-label" for="cpDesc">Detailed Description <span class="req">*</span></label>
+                    <span id="cpDescCounter" class="sub-char-count">${(d.description || '').length} / 2000</span>
+                  </div>
+                  <textarea id="cpDesc" class="textarea" rows="5" maxlength="2000" placeholder="Include what happened, steps to reproduce, impacted users/accounts, and any troubleshooting already attempted..." required>${esc(d.description || '')}</textarea>
+                  <span class="field-error" id="errCpDesc" role="alert"></span>
+                </div>
+
+                <div class="form-field full">
+                  <label class="form-label" for="cpOutcome">Desired Resolution / Outcome</label>
+                  <textarea id="cpOutcome" class="textarea" rows="2" placeholder="Describe what a satisfactory resolution looks like (e.g., metadata refresh, credit note issued, root-cause note)..." >${esc(d.desiredOutcome || '')}</textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 3: Supporting Information & Evidence -->
+            <div class="card sub-section">
+              <div class="sub-section-head">
+                <span class="sub-step-num">3</span>
+                <div>
+                  <h2>Supporting Information &amp; Evidence</h2>
+                  <p>Attach screenshots, sanitized logs, PDFs, or paste reference links to accelerate review.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-field full">
+                  <span class="form-label">File Attachments <span style="font-weight:500;color:var(--slate-400)">(up to 5 files, max 10 MB each)</span></span>
+                  <div id="cpDropzone" class="sub-dropzone" tabindex="0" role="button" aria-label="Upload supporting files">
+                    <input id="cpFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.json,.xml,.log,.zip,.xlsx,.doc,.docx" hidden />
+                    <span class="sub-drop-icon">${icon('upload', 22)}</span>
+                    <strong>Drag &amp; drop files here, or <span style="color:var(--sky-600);text-decoration:underline">browse</span></strong>
+                    <small>Accepted: PDF, PNG, JPG, CSV, JSON, XML, TXT, LOG, XLSX, DOCX (metadata stored locally in demo)</small>
+                  </div>
+                  <span class="field-error" id="errCpFiles" role="alert"></span>
+
+                  <div id="cpFileList" class="sub-file-list">
+                    ${attachments.map((f, idx) => `
+                      <div class="sub-file-row">
+                        <span class="sub-file-ic">${icon('paperclip', 15)}</span>
+                        <div style="flex:1;min-width:0">
+                          <strong>${esc(f.name)}</strong>
+                          <small>${esc(f.sizeLabel)} · ${esc(f.type || 'Document')}</small>
+                        </div>
+                        <button type="button" class="icon-btn doc-del-btn" data-cp-remove-file="${idx}" aria-label="Remove ${esc(f.name)}">${icon('x', 15)}</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="form-field full">
+                  <label class="form-label" for="cpLinks">Supporting Links / Log URLs</label>
+                  <textarea id="cpLinks" class="textarea" rows="2" placeholder="Paste one URL per line (e.g., status dashboard link, shared folder, ticket thread)...">${esc(d.supportingLinks || '')}</textarea>
+                </div>
+
+                <div class="form-field full">
+                  <label class="form-label" for="cpWitness">Witness / Additional Contacts</label>
+                  <input id="cpWitness" class="input" type="text" placeholder="Names or emails of colleagues to keep informed" value="${esc(d.additionalContacts || '')}" />
+                </div>
+
+                <div class="form-field full">
+                  <label class="checkbox-row" for="cpConfirm">
+                    <input id="cpConfirm" type="checkbox" ${d.confirmed ? 'checked' : ''} required />
+                    <span>I confirm that the information submitted is accurate and that passwords, API secrets, or private keys have been redacted from all attachments and descriptions.</span>
+                  </label>
+                  <span class="field-error" id="errCpConfirm" role="alert"></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Action Bar -->
+            <div class="sub-action-bar">
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-outline" id="cpSaveDraftBtn">Save Draft</button>
+                <button type="button" class="btn btn-ghost" id="cpClearBtn">Clear Form</button>
+              </div>
+              <button type="submit" class="btn btn-sky btn-lg">
+                <span class="btn-icon">${icon('send', 16)}</span>
+                <span>Submit Complaint</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Sticky Right Guidance Rail -->
+          <aside class="sub-side-col">
+            <div class="card sub-rail-card sub-rail-navy">
+              <div class="sub-rail-kicker">Matched Authority &amp; SLA</div>
+              <div style="display:flex;align-items:center;gap:10px;margin:8px 0 12px">
+                <span class="cat-icon-box ${esc(catMeta.tone)}" style="width:40px;height:40px;border:1px solid rgba(186,230,253,0.28)">${icon(catMeta.icon, 18)}</span>
+                <div>
+                  <strong style="color:#fff;font-size:15px;display:block">${esc(catMeta.name)}</strong>
+                  <span style="color:var(--sky-300);font-size:12px;font-weight:600">${catMeta.slaHours}h Target Resolution SLA</span>
+                </div>
+              </div>
+              <div class="sub-rail-meta">
+                <div><small>Primary Desk</small><strong>${esc(catMeta.authorities.primary)}</strong></div>
+                <div><small>Escalation</small><strong>${esc(catMeta.authorities.escalation)}</strong></div>
+                <div><small>Contact</small><strong>${esc(catMeta.authorities.contact)}</strong></div>
+              </div>
+            </div>
+
+            <div class="card sub-rail-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <h3 style="font-size:14.5px">Required Documents</h3>
+                <span class="tag">${reqDone}/${reqDocs.length}</span>
+              </div>
+              <div class="sla-bar" style="background:var(--ice-100);margin:6px 0 10px">
+                <div class="sla-bar-fill" style="width:${docPct}%;background:${docPct === 100 ? '#14b8a6' : 'linear-gradient(90deg, var(--navy-900), var(--sky-400))'}"></div>
+              </div>
+              <p style="font-size:12.5px;color:var(--slate-500);margin-bottom:12px">
+                ${docPct === 100 ? 'All required documents for this category are checked off.' : `Complete ${reqDocs.length - reqDone} more required item${reqDocs.length - reqDone === 1 ? '' : 's'} in your checklist for faster triage.`}
+              </p>
+              <button type="button" class="btn btn-outline btn-sm btn-block" data-elig-to-docs="${esc(selCat)}">
+                <span class="btn-icon">${icon('fileCheck', 14)}</span>
+                <span>Open Documents Checklist</span>
+              </button>
+            </div>
+
+            <div class="card sub-rail-card">
+              <h3 style="font-size:14.5px;margin-bottom:10px">Submission Tips</h3>
+              <ul class="cat-check-list">
+                <li>Write a specific title mentioning the affected system or tenant.</li>
+                <li>Include timestamps with timezone (e.g., UTC or IST).</li>
+                <li>Redact passwords, bearer tokens, or private keys before uploading.</li>
+                <li>Save a draft anytime if you still need logs or manager approval.</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+    `;
+  }
+
   return {
     dashboard,
     cases,
@@ -2777,6 +3115,7 @@ window.RSVViews = (function () {
     eligibility,
     evaluateEligibility,
     documents,
+    submit,
     analytics,
     team,
     knowledge,

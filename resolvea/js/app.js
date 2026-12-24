@@ -8,6 +8,7 @@
     categories: 'Categories',
     eligibility: 'Eligibility Check',
     documents: 'Documents',
+    submit: 'Submit Complaint',
     analytics: 'Analytics',
     team: 'Team',
     knowledge: 'Knowledge Base',
@@ -44,6 +45,9 @@
     eligStep: 1,
     docCategory: 'Security & Access',
     docFilter: 'all',
+    complaintDraft: null,
+    complaintAttachments: [],
+    lastSubmittedComplaint: null,
     eligAnswers: {
       category: 'Security & Access',
       role: 'admin',
@@ -321,6 +325,270 @@
         showToast('Workspace preferences saved');
       });
     }
+
+    bindComplaintForm();
+  }
+
+  function formatFileSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function readComplaintFormFields() {
+    const methodEl = document.querySelector('input[name="cpContactMethod"]:checked');
+    const prioEl = document.querySelector('input[name="cpPriority"]:checked');
+    return {
+      complainantName: document.getElementById('cpName')?.value || '',
+      organization: document.getElementById('cpOrg')?.value || '',
+      contactEmail: document.getElementById('cpEmail')?.value || '',
+      contactPhone: document.getElementById('cpPhone')?.value || '',
+      contactMethod: methodEl ? methodEl.value : 'email',
+      title: document.getElementById('cpTitle')?.value || '',
+      category: document.getElementById('cpCategory')?.value || window.RSVData.CATEGORIES[0].name,
+      assigneeId: document.getElementById('cpAssignee')?.value || '',
+      priority: prioEl ? prioEl.value : 'medium',
+      incidentDate: document.getElementById('cpIncidentDate')?.value || '',
+      region: document.getElementById('cpRegion')?.value || '',
+      referenceId: document.getElementById('cpRefId')?.value || '',
+      description: document.getElementById('cpDesc')?.value || '',
+      desiredOutcome: document.getElementById('cpOutcome')?.value || '',
+      supportingLinks: document.getElementById('cpLinks')?.value || '',
+      additionalContacts: document.getElementById('cpWitness')?.value || '',
+      confirmed: Boolean(document.getElementById('cpConfirm')?.checked)
+    };
+  }
+
+  function bindComplaintForm() {
+    const anotherBtn = document.getElementById('subNewAnotherBtn');
+    if (anotherBtn) {
+      anotherBtn.addEventListener('click', () => {
+        ui.lastSubmittedComplaint = null;
+        ui.complaintDraft = state.complaintDraft || null;
+        ui.complaintAttachments = [];
+        renderRoute('submit');
+      });
+      return;
+    }
+
+    const form = document.getElementById('complaintForm');
+    if (!form) return;
+
+    // Load saved draft if none in memory
+    if (!ui.complaintDraft && state.complaintDraft) {
+      ui.complaintDraft = state.complaintDraft;
+    }
+
+    const catSel = document.getElementById('cpCategory');
+    if (catSel) {
+      catSel.addEventListener('change', () => {
+        ui.complaintDraft = readComplaintFormFields();
+        renderRoute('submit');
+      });
+    }
+
+    // Visual state for radio pills & priority cards
+    form.querySelectorAll('input[name="cpContactMethod"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        form.querySelectorAll('.sub-radio-pill').forEach((lbl) => lbl.classList.remove('active'));
+        r.closest('.sub-radio-pill')?.classList.add('active');
+      });
+    });
+
+    form.querySelectorAll('input[name="cpPriority"]').forEach((r) => {
+      r.addEventListener('change', () => {
+        form.querySelectorAll('.sub-prio-card').forEach((lbl) => lbl.classList.remove('active'));
+        r.closest('.sub-prio-card')?.classList.add('active');
+      });
+    });
+
+    const descEl = document.getElementById('cpDesc');
+    const counterEl = document.getElementById('cpDescCounter');
+    if (descEl && counterEl) {
+      descEl.addEventListener('input', () => {
+        counterEl.textContent = `${descEl.value.length} / 2000`;
+      });
+    }
+
+    // File Drag & Drop / Browse
+    const dropzone = document.getElementById('cpDropzone');
+    const fileInput = document.getElementById('cpFileInput');
+    const errFiles = document.getElementById('errCpFiles');
+
+    function addFiles(fileList) {
+      if (errFiles) errFiles.textContent = '';
+      const cur = Array.isArray(ui.complaintAttachments) ? [...ui.complaintAttachments] : [];
+      const warnings = [];
+      for (const f of Array.from(fileList || [])) {
+        if (cur.length >= 5) {
+          warnings.push('Maximum 5 attachments allowed per complaint.');
+          break;
+        }
+        if (f.size > 10 * 1024 * 1024) {
+          warnings.push(`"${f.name}" exceeds the 10 MB size limit.`);
+          continue;
+        }
+        if (cur.some((x) => x.name === f.name && x.size === f.size)) continue;
+        cur.push({
+          name: f.name,
+          size: f.size,
+          sizeLabel: formatFileSize(f.size),
+          type: (f.type || '').split('/').pop().toUpperCase() || f.name.split('.').pop().toUpperCase() || 'FILE'
+        });
+      }
+      ui.complaintDraft = readComplaintFormFields();
+      ui.complaintAttachments = cur;
+      renderRoute('submit');
+      if (warnings.length) {
+        const nextErr = document.getElementById('errCpFiles');
+        if (nextErr) nextErr.textContent = warnings.join(' ');
+        showToast(warnings[0]);
+      }
+    }
+
+    if (dropzone && fileInput) {
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+      fileInput.addEventListener('change', (e) => {
+        addFiles(e.target.files);
+        e.target.value = '';
+      });
+      ['dragenter', 'dragover'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('dragover');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+      });
+    }
+
+    form.querySelectorAll('[data-cp-remove-file]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.cpRemoveFile);
+        ui.complaintDraft = readComplaintFormFields();
+        ui.complaintAttachments.splice(idx, 1);
+        renderRoute('submit');
+      });
+    });
+
+    // Save Draft
+    document.getElementById('cpSaveDraftBtn')?.addEventListener('click', () => {
+      const data = readComplaintFormFields();
+      ui.complaintDraft = data;
+      state.complaintDraft = data;
+      persist();
+      showToast('Complaint draft saved locally');
+    });
+
+    // Clear Form
+    document.getElementById('cpClearBtn')?.addEventListener('click', () => {
+      ui.complaintDraft = null;
+      ui.complaintAttachments = [];
+      delete state.complaintDraft;
+      persist();
+      renderRoute('submit');
+      showToast('Complaint form cleared');
+    });
+
+    // Submit Validation & Case Creation
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = readComplaintFormFields();
+      let valid = true;
+
+      function setErr(inputId, errId, msg) {
+        const el = document.getElementById(inputId);
+        const err = document.getElementById(errId);
+        if (err) err.textContent = msg || '';
+        if (el && el.type !== 'checkbox') el.classList.toggle('invalid', Boolean(msg));
+        if (msg) valid = false;
+      }
+
+      setErr('cpName', 'errCpName', data.complainantName.trim().length < 2 ? 'Please enter your full name.' : '');
+      setErr('cpOrg', 'errCpOrg', data.organization.trim().length < 2 ? 'Please enter your organization or department.' : '');
+      setErr('cpEmail', 'errCpEmail', !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.contactEmail.trim()) ? 'Please enter a valid email address.' : '');
+      if (data.contactPhone.trim()) {
+        const digits = data.contactPhone.replace(/\D/g, '');
+        setErr('cpPhone', 'errCpPhone', (digits.length < 7 || digits.length > 15) ? 'Enter a valid phone number (7–15 digits).' : '');
+      } else setErr('cpPhone', 'errCpPhone', '');
+
+      setErr('cpTitle', 'errCpTitle', data.title.trim().length < 5 ? 'Please provide a descriptive title (at least 5 characters).' : '');
+      setErr('cpDesc', 'errCpDesc', data.description.trim().length < 20 ? 'Please describe the complaint in at least 20 characters.' : '');
+      setErr('cpConfirm', 'errCpConfirm', !data.confirmed ? 'Please confirm accuracy and secret redaction before submitting.' : '');
+
+      if (!valid) {
+        showToast('Please review the highlighted fields');
+        return;
+      }
+
+      const catMeta = window.RSVData.CATEGORIES.find((c) => c.name === data.category) || window.RSVData.CATEGORIES[0];
+      const assigneeId = data.assigneeId || (
+        window.RSVData.TEAM.slice().sort((a, b) => a.capacity - b.capacity)[0].id
+      );
+      const id = `RSV-${state.nextCaseNum++}`;
+      const newCase = {
+        id,
+        title: data.title.trim(),
+        requester: data.organization.trim(),
+        complainantName: data.complainantName.trim(),
+        contactEmail: data.contactEmail.trim(),
+        contactPhone: data.contactPhone.trim(),
+        contactMethod: data.contactMethod,
+        category: data.category,
+        priority: data.priority,
+        status: 'open',
+        assigneeId,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        slaDue: `${catMeta.slaHours}h 00m`,
+        incidentDate: data.incidentDate ? data.incidentDate.replace('T', ' ') : '',
+        region: data.region.trim(),
+        referenceId: data.referenceId.trim(),
+        description: data.description.trim(),
+        desiredOutcome: data.desiredOutcome.trim(),
+        supportingLinks: data.supportingLinks.split('\n').map((s) => s.trim()).filter(Boolean),
+        additionalContacts: data.additionalContacts.trim(),
+        attachments: [...(ui.complaintAttachments || [])],
+        comments: []
+      };
+
+      state.cases.unshift(newCase);
+      state.activity.unshift({
+        icon: 'fileText',
+        text: `<strong>${esc(newCase.complainantName)}</strong> submitted complaint <strong>${id}</strong> (${esc(newCase.category)})`,
+        time: 'Just now'
+      });
+      state.notifications.unshift({
+        id: `n-${Date.now()}`,
+        title: `New Complaint — ${id}`,
+        body: newCase.title,
+        time: 'Just now',
+        unread: true,
+        caseId: id
+      });
+
+      delete state.complaintDraft;
+      ui.complaintDraft = null;
+      ui.complaintAttachments = [];
+      ui.lastSubmittedComplaint = newCase;
+      persist();
+      renderRoute('submit');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Complaint ${id} submitted successfully`);
+    });
   }
 
   /* Case Slide-Over Drawer */
@@ -380,6 +648,21 @@
           <h3 style="font-size:13.5px;margin-bottom:6px">Case Description</h3>
           <p style="font-size:13.5px;color:var(--slate-600);line-height:1.6">${esc(c.description)}</p>
         </div>
+
+        ${(c.desiredOutcome || c.contactEmail || c.incidentDate || c.region || c.referenceId || (c.attachments && c.attachments.length) || (c.supportingLinks && c.supportingLinks.length)) ? `
+          <div class="drawer-sup-box">
+            <h3 style="font-size:12.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--sky-700);margin-bottom:2px">Supporting Details</h3>
+            ${c.complainantName ? `<div><strong>Complainant:</strong> ${esc(c.complainantName)}${c.contactEmail ? ` (${esc(c.contactEmail)})` : ''}</div>` : (c.contactEmail ? `<div><strong>Contact:</strong> ${esc(c.contactEmail)}</div>` : '')}
+            ${c.contactPhone ? `<div><strong>Phone:</strong> ${esc(c.contactPhone)} · Prefers ${esc(c.contactMethod || 'email')}</div>` : ''}
+            ${c.incidentDate ? `<div><strong>Incident Time:</strong> ${esc(c.incidentDate)}</div>` : ''}
+            ${c.region ? `<div><strong>System / Region:</strong> ${esc(c.region)}</div>` : ''}
+            ${c.referenceId ? `<div><strong>Reference ID:</strong> ${esc(c.referenceId)}</div>` : ''}
+            ${c.desiredOutcome ? `<div><strong>Desired Outcome:</strong> ${esc(c.desiredOutcome)}</div>` : ''}
+            ${c.additionalContacts ? `<div><strong>Additional Contacts:</strong> ${esc(c.additionalContacts)}</div>` : ''}
+            ${c.supportingLinks && c.supportingLinks.length ? `<div><strong>Links:</strong> ${c.supportingLinks.map((lnk) => `<span class="tag" style="margin:2px 4px 0 0">${esc(lnk)}</span>`).join('')}</div>` : ''}
+            ${c.attachments && c.attachments.length ? `<div><strong>Attachments:</strong> <div class="sub-file-chips" style="margin-top:4px">${c.attachments.map((f) => `<span class="tag">${icon('paperclip', 12)} ${esc(f.name)} (${esc(f.sizeLabel)})</span>`).join('')}</div></div>` : ''}
+          </div>
+        ` : ''}
 
         <div>
           <h3 style="font-size:13.5px;margin-bottom:10px">Resolution Thread (${c.comments.length})</h3>
@@ -739,6 +1022,7 @@
       { label: 'Go to Grievance Categories', sub: 'View', ic: 'grid', run: () => navigate('categories') },
       { label: 'Check Grievance Eligibility', sub: 'Quiz', ic: 'checkCircle', run: () => navigate('eligibility') },
       { label: 'Required Documents Checklist', sub: 'Docs', ic: 'fileCheck', run: () => navigate('documents') },
+      { label: 'Submit a Complaint', sub: 'Form', ic: 'fileText', run: () => { ui.lastSubmittedComplaint = null; navigate('submit'); } },
       { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
       { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
       { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },
