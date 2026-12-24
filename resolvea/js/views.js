@@ -2056,6 +2056,7 @@ window.RSVViews = (function () {
   function categories(state, ui) {
     const q = (ui.catQuery || '').trim().toLowerCase();
     const sort = ui.catSort || 'all';
+    const layout = ui.catLayout || 'guide';
 
     let list = window.RSVData.CATEGORIES.map((cat) => {
       const matched = state.cases.filter((c) => c.category === cat.name);
@@ -2065,7 +2066,17 @@ window.RSVViews = (function () {
     });
 
     if (q) {
-      list = list.filter((cat) => `${cat.name} ${cat.description} ${cat.examples.join(' ')}`.toLowerCase().includes(q));
+      list = list.filter((cat) => {
+        const hay = [
+          cat.name,
+          cat.description,
+          cat.examples.join(' '),
+          (cat.eligibility || []).join(' '),
+          cat.authorities ? `${cat.authorities.primary} ${cat.authorities.escalation} ${cat.authorities.contact}` : '',
+          (cat.procedures || []).join(' ')
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
     }
     if (sort === 'active') list = list.filter((cat) => cat.active > 0);
     if (sort === 'volume') list.sort((a, b) => b.total - a.total);
@@ -2075,14 +2086,14 @@ window.RSVViews = (function () {
       <section class="page-enter">
         <div class="page-header">
           <div>
-            <h1>Grievance Categories</h1>
-            <p>Browse ${window.RSVData.CATEGORIES.length} structured grievance domains with descriptions, target SLAs, and live queue counts.</p>
+            <h1>Grievance Categories &amp; Resolution Guidelines</h1>
+            <p>Full descriptions, eligibility requirements, responsible authorities, and step-by-step procedures across ${window.RSVData.CATEGORIES.length} categories.</p>
           </div>
           <div class="header-actions">
-            <a href="#cases" class="btn btn-outline">
-              <span>View All Grievances</span>
-              <span class="btn-icon">${icon('arrowRight', 16)}</span>
-            </a>
+            <div class="segmented" role="group" aria-label="Categories display layout">
+              <button data-cat-layout="guide" class="${layout === 'guide' ? 'active' : ''}">${icon('bookOpen', 14)}<span>Detailed Guide</span></button>
+              <button data-cat-layout="cards" class="${layout === 'cards' ? 'active' : ''}">${icon('grid', 14)}<span>Cards</span></button>
+            </div>
             <button class="btn btn-primary" data-action="new-case">
               <span class="btn-icon">${icon('plus', 16)}</span>
               <span>Submit Grievance</span>
@@ -2093,7 +2104,7 @@ window.RSVViews = (function () {
         <div class="card toolbar">
           <div class="toolbar-search">
             ${icon('search', 16)}
-            <input id="catSearchInput" class="input" type="search" placeholder="Search categories, descriptions, or example issues..." value="${esc(ui.catQuery || '')}" />
+            <input id="catSearchInput" class="input" type="search" placeholder="Search categories, eligibility, authorities, or procedures..." value="${esc(ui.catQuery || '')}" />
           </div>
           <div class="segmented" role="group" aria-label="Sort or filter categories">
             <button data-cat-sort="all" class="${sort === 'all' ? 'active' : ''}">All</button>
@@ -2109,7 +2120,7 @@ window.RSVViews = (function () {
             <h3>No categories match your search</h3>
             <p>Try a different keyword or switch back to all categories.</p>
           </div>
-        ` : `
+        ` : layout === 'cards' ? `
           <div class="categories-grid">
             ${list.map((cat) => `
               <article class="card category-card">
@@ -2121,33 +2132,112 @@ window.RSVViews = (function () {
                 <h3>${esc(cat.name)}</h3>
                 <p class="cat-desc">${esc(cat.description)}</p>
 
+                <div class="cat-authority-chip">
+                  ${icon('shieldCheck', 13)}
+                  <span>${esc(cat.authorities.primary.split('(')[0].trim())}</span>
+                </div>
+
                 <div class="cat-examples">
                   ${cat.examples.map((ex) => `<span class="tag">${esc(ex)}</span>`).join('')}
                 </div>
 
                 <div class="cat-metrics">
-                  <div>
-                    <strong>${cat.total}</strong>
-                    <small>Total</small>
+                  <div><strong>${cat.total}</strong><small>Total</small></div>
+                  <div><strong style="color:var(--sky-700)">${cat.active}</strong><small>Active</small></div>
+                  <div><strong style="color:#0f766e">${cat.resolved}</strong><small>Resolved</small></div>
+                </div>
+
+                <div class="cat-actions-3">
+                  <button type="button" class="btn btn-outline btn-sm btn-block" data-open-category="${esc(cat.name)}">
+                    <span class="btn-icon">${icon('bookOpen', 14)}</span>
+                    <span>Eligibility, Authorities &amp; Procedures</span>
+                  </button>
+                  <div class="cat-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-filter-category="${esc(cat.name)}">View Queue</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-new-case-category="${esc(cat.name)}">
+                      <span class="btn-icon">${icon('plus', 14)}</span>
+                      <span>Submit Here</span>
+                    </button>
                   </div>
-                  <div>
-                    <strong style="color:var(--sky-700)">${cat.active}</strong>
-                    <small>Active</small>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        ` : `
+          <div class="cat-guide-list">
+            ${list.map((cat) => `
+              <article class="card cat-guide-card">
+                <div class="cat-guide-head">
+                  <div class="cat-guide-title-wrap">
+                    <span class="cat-icon-box ${esc(cat.tone)}">${icon(cat.icon, 24)}</span>
+                    <div>
+                      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                        <h2>${esc(cat.name)}</h2>
+                        <span class="cat-sla-pill">${icon('clock', 12)} ${cat.slaHours}h Target SLA</span>
+                        <span class="badge status-open badge-no-dot">${cat.active} Active · ${cat.resolved} Resolved</span>
+                      </div>
+                      <p class="cat-guide-desc">${esc(cat.description)}</p>
+                    </div>
                   </div>
-                  <div>
-                    <strong style="color:#0f766e">${cat.resolved}</strong>
-                    <small>Resolved</small>
+                  <div class="cat-guide-head-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-filter-category="${esc(cat.name)}">View Queue (${cat.total})</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-new-case-category="${esc(cat.name)}">
+                      <span class="btn-icon">${icon('plus', 14)}</span>
+                      <span>Submit Here</span>
+                    </button>
                   </div>
                 </div>
 
-                <div class="cat-actions">
-                  <button type="button" class="btn btn-outline btn-sm" data-filter-category="${esc(cat.name)}">
-                    <span>View Queue</span>
-                  </button>
-                  <button type="button" class="btn btn-primary btn-sm" data-new-case-category="${esc(cat.name)}">
-                    <span class="btn-icon">${icon('plus', 14)}</span>
-                    <span>Submit Here</span>
-                  </button>
+                <div class="cat-guide-cols">
+                  <!-- Eligibility Requirements -->
+                  <div class="cat-guide-section">
+                    <div class="cat-sec-title">
+                      <span class="cat-sec-icon">${icon('checkCircle', 15)}</span>
+                      <h3>Eligibility Requirements</h3>
+                    </div>
+                    <ul class="cat-check-list">
+                      ${cat.eligibility.map((item) => `<li>${esc(item)}</li>`).join('')}
+                    </ul>
+                  </div>
+
+                  <!-- Responsible Authorities -->
+                  <div class="cat-guide-section">
+                    <div class="cat-sec-title">
+                      <span class="cat-sec-icon navy">${icon('shieldCheck', 15)}</span>
+                      <h3>Responsible Authorities</h3>
+                    </div>
+                    <div class="cat-auth-stack">
+                      <div class="cat-auth-item">
+                        <small>Primary Handling Authority</small>
+                        <strong>${esc(cat.authorities.primary)}</strong>
+                      </div>
+                      <div class="cat-auth-item">
+                        <small>Escalation Authority</small>
+                        <strong>${esc(cat.authorities.escalation)}</strong>
+                      </div>
+                      <div class="cat-auth-item">
+                        <small>Contact Desk &amp; Window</small>
+                        <strong>${esc(cat.authorities.contact)}</strong>
+                        <span>${esc(cat.authorities.reviewWindow)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Standard Procedures -->
+                  <div class="cat-guide-section">
+                    <div class="cat-sec-title">
+                      <span class="cat-sec-icon">${icon('layers', 15)}</span>
+                      <h3>Resolution Procedures</h3>
+                    </div>
+                    <ol class="cat-step-list">
+                      ${cat.procedures.map((step, idx) => `
+                        <li>
+                          <span class="cat-step-num">${idx + 1}</span>
+                          <span>${esc(step)}</span>
+                        </li>
+                      `).join('')}
+                    </ol>
+                  </div>
                 </div>
               </article>
             `).join('')}

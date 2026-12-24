@@ -401,7 +401,24 @@ window.RSVData = (function () {
       tone: 'cat-navy',
       slaHours: 2,
       description: 'Authentication issues, SSO/SAML certificate refreshes, MFA resets, role permissions, and compliance audit exports.',
-      examples: ['SSO cert refresh', 'Role access', 'Audit logs']
+      examples: ['SSO cert refresh', 'Role access', 'Audit logs'],
+      eligibility: [
+        'Active workspace member, IT administrator, or authorized security contact.',
+        'Tenant ID, affected user email(s), or IdP metadata file must be referenced.',
+        'Escalation requests for role changes require manager or account owner approval.'
+      ],
+      authorities: {
+        primary: 'Identity & Security Operations Team (Lead: David Park)',
+        escalation: 'Chief Information Security Officer (CISO) Desk',
+        contact: 'security@resolvea.io · 24/7 Pager Queue',
+        reviewWindow: 'First response within 15 min · Resolution SLA 2h'
+      },
+      procedures: [
+        'Submit the grievance with tenant ID, error banner screenshot, and affected region.',
+        'Security Ops validates requester authorization and checks active certificate/audit logs.',
+        'Apply metadata refresh, access revocation, or MFA reset and verify with a test sign-in.',
+        'Deliver post-incident summary and archive signed audit evidence on case closure.'
+      ]
     },
     {
       name: 'API & Integrations',
@@ -409,7 +426,24 @@ window.RSVData = (function () {
       tone: 'cat-sky',
       slaHours: 4,
       description: 'Webhook delivery failures, retry loops, OAuth token rotations, rate limits, and third-party connector sync errors.',
-      examples: ['Webhook retries', 'OAuth tokens', 'Rate limits']
+      examples: ['Webhook retries', 'OAuth tokens', 'Rate limits'],
+      eligibility: [
+        'Developer, integration engineer, or technical account owner with API access.',
+        'Must include delivery UUID, HTTP status code, or timestamp window (UTC).',
+        'Applies to supported REST endpoints, webhooks, and certified marketplace connectors.'
+      ],
+      authorities: {
+        primary: 'API & Integrations Engineering (Lead: Marcus Hale)',
+        escalation: 'VP of Platform Engineering',
+        contact: 'integrations@resolvea.io · Technical Triage Desk',
+        reviewWindow: 'First response within 30 min · Resolution SLA 4h'
+      },
+      procedures: [
+        'Log the failing endpoint, event UUID, and sanitized request/response headers.',
+        'Technical Analyst reproduces the retry behavior and inspects idempotency logs.',
+        'Replay deduplicated payloads or issue rotated sandbox/production OAuth credentials.',
+        'Verify clean downstream ingestion and share prevention notes for future syncs.'
+      ]
     },
     {
       name: 'Billing & Accounts',
@@ -417,7 +451,24 @@ window.RSVData = (function () {
       tone: 'cat-azure',
       slaHours: 12,
       description: 'Invoice adjustments, seat upgrades, proration credits, refund receipts, subscription renewals, and PO verification.',
-      examples: ['Seat proration', 'Refund receipts', 'PO updates']
+      examples: ['Seat proration', 'Refund receipts', 'PO updates'],
+      eligibility: [
+        'Designated billing contact, finance manager, or organization account owner.',
+        'Invoice number, purchase order (PO) reference, or billing cycle dates required.',
+        'Disputes must be filed within 60 days of invoice issuance for credit consideration.'
+      ],
+      authorities: {
+        primary: 'Billing & Revenue Operations (Lead: Claire Donovan)',
+        escalation: 'Finance Controller & Commercial Legal Team',
+        contact: 'billing@resolvea.io · Mon–Fri, 09:00–19:00 IST',
+        reviewWindow: 'First response within 2h · Resolution SLA 12h'
+      },
+      procedures: [
+        'Submit invoice reference, contracted seat count, and requested credit or adjustment.',
+        'Billing Specialist reconciles tier discounts, effective upgrade dates, and tax fields.',
+        'Send draft revised quote or credit note for customer finance approval and PO number.',
+        'Publish final corrected invoice/receipt PDF and close the grievance with ledger ID.'
+      ]
     },
     {
       name: 'Performance',
@@ -425,7 +476,24 @@ window.RSVData = (function () {
       tone: 'cat-teal',
       slaHours: 2,
       description: 'Slow load times, delayed push notifications, queue backlog spikes, timeout incidents, and failover readiness checks.',
-      examples: ['Alert latency', 'Failover drills', 'Queue spikes']
+      examples: ['Alert latency', 'Failover drills', 'Queue spikes'],
+      eligibility: [
+        'Any user experiencing sustained latency (>3s), delayed alerts, or timeout errors.',
+        'Include affected region, approximate time window, and frequency of occurrence.',
+        'Planned failover drills require 48-hour advance coordination via account lead.'
+      ],
+      authorities: {
+        primary: 'Platform Reliability Engineering (Lead: Lucas Weber)',
+        escalation: 'Head of Site Reliability & Incident Commander',
+        contact: 'sre@resolvea.io · Real-Time Alert Channel',
+        reviewWindow: 'First response within 15 min · Resolution SLA 2h'
+      },
+      procedures: [
+        'Report affected workflow, observed delay/error rate, and tenant region.',
+        'SRE inspects queue depth, worker saturation, and regional replication latency.',
+        'Scale affected worker pools, reroute traffic, or execute rollback stabilization.',
+        'Confirm baseline latency restored and share root-cause summary within 24 hours.'
+      ]
     },
     {
       name: 'Reporting',
@@ -433,7 +501,24 @@ window.RSVData = (function () {
       tone: 'cat-sky',
       slaHours: 12,
       description: 'CSV/PDF export mismatches, timezone offsets, scheduled digest failures, custom field alignment, and SLA discrepancies.',
-      examples: ['CSV alignment', 'Timezone offset', 'SLA digests']
+      examples: ['CSV alignment', 'Timezone offset', 'SLA digests'],
+      eligibility: [
+        'Workspace analysts, operations leads, or executives with reporting permissions.',
+        'Attach exported sample snippet or note the report name and selected date range.',
+        'Discrepancy claims should specify the expected vs. displayed metric values.'
+      ],
+      authorities: {
+        primary: 'Analytics & Operations Reporting Team (Lead: Ananya Menon)',
+        escalation: 'Director of Operations Intelligence',
+        contact: 'reporting@resolvea.io · Business Hours Queue',
+        reviewWindow: 'First response within 2h · Resolution SLA 12h'
+      },
+      procedures: [
+        'Submit report title, date filters, workspace timezone, and toggled custom fields.',
+        'Analyst compares raw event records against export schema and header mapping.',
+        'Normalize timezone offsets, patch missing column definitions, and re-run export.',
+        'Deliver validated CSV/PDF snapshot and confirm stakeholder sign-off.'
+      ]
     },
     {
       name: 'Onboarding',
@@ -441,7 +526,24 @@ window.RSVData = (function () {
       tone: 'cat-navy',
       slaHours: 24,
       description: 'New workspace provisioning, regional team rollouts, role template setup, custom SLA rules, and admin walkthroughs.',
-      examples: ['Sandbox setup', 'VIP SLA rules', 'Team training']
+      examples: ['Sandbox setup', 'VIP SLA rules', 'Team training'],
+      eligibility: [
+        'Newly subscribed organizations or existing teams launching a new department/region.',
+        'Must provide target go-live date, user count, and designated workspace admins.',
+        'Custom VIP escalation matrices require approved contact lists prior to activation.'
+      ],
+      authorities: {
+        primary: 'Client Success & Enablement Team (Lead: Nina Patel)',
+        escalation: 'VP of Customer Success',
+        contact: 'onboarding@resolvea.io · Guided Launch Desk',
+        reviewWindow: 'First response within 4h · Resolution SLA 24h'
+      },
+      procedures: [
+        'Submit rollout scope, team roster, preferred timezone, and SLA policy goals.',
+        'Success Partner provisions sandbox/production environment and configures roles.',
+        'Conduct live admin walkthrough covering intake, Kanban triage, and playbooks.',
+        'Complete readiness sign-off and transition account into steady-state monitoring.'
+      ]
     },
     {
       name: 'Service Quality',
@@ -449,7 +551,24 @@ window.RSVData = (function () {
       tone: 'cat-azure',
       slaHours: 6,
       description: 'Response delays, escalation handoff reviews, communication gaps, SLA breach appeals, and satisfaction follow-ups.',
-      examples: ['Escalation review', 'SLA appeals', 'CSAT feedback']
+      examples: ['Escalation review', 'SLA appeals', 'CSAT feedback'],
+      eligibility: [
+        'Any customer or internal stakeholder dissatisfied with handling or response speed.',
+        'Reference the original case ID (RSV-XXXX) and brief timeline of concern.',
+        'SLA credit or appeal reviews must be raised within 30 days of case closure.'
+      ],
+      authorities: {
+        primary: 'Service Quality & Escalations Office (Lead: Ananya Menon)',
+        escalation: 'Chief Operating Officer (COO) Ombudsperson Desk',
+        contact: 'quality@resolvea.io · Executive Review Line',
+        reviewWindow: 'First response within 1h · Resolution SLA 6h'
+      },
+      procedures: [
+        'Log the prior case reference, specific communication or SLA gap, and expected outcome.',
+        'Escalations Lead conducts an impartial audit of timestamps, handoffs, and tone.',
+        'Meet with requester if needed and issue corrective coaching or SLA remediation.',
+        'Record preventive action items and request updated satisfaction confirmation.'
+      ]
     },
     {
       name: 'Infrastructure',
@@ -457,7 +576,24 @@ window.RSVData = (function () {
       tone: 'cat-teal',
       slaHours: 2,
       description: 'Regional availability incidents, DNS routing alerts, SSL certificate renewals, and planned maintenance coordination.',
-      examples: ['Regional uptime', 'DNS routing', 'SSL alerts']
+      examples: ['Regional uptime', 'DNS routing', 'SSL alerts'],
+      eligibility: [
+        'Enterprise admins, network teams, or automated uptime monitoring escalations.',
+        'Include affected domain/region, DNS trace or status probe output if available.',
+        'Emergency outage reports bypass standard intake queues for immediate paging.'
+      ],
+      authorities: {
+        primary: 'Cloud Infrastructure & Network Ops (Lead: Lucas Weber)',
+        escalation: 'VP of Infrastructure & Global Operations',
+        contact: 'infra@resolvea.io · 24/7 NOC Hotline',
+        reviewWindow: 'First response within 10 min · Resolution SLA 2h'
+      },
+      procedures: [
+        'Open incident with impacted region, domain hostname, and monitoring probe timestamp.',
+        'NOC verifies DNS propagation, load-balancer health, and TLS certificate validity.',
+        'Execute automated regional failover or certificate renewal across edge nodes.',
+        'Publish all-clear status note and attach formal post-mortem uptime metrics.'
+      ]
     }
   ];
 

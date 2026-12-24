@@ -38,6 +38,7 @@
     caseAssignee: 'all',
     catQuery: '',
     catSort: 'all',
+    catLayout: 'guide',
     kbQuery: '',
     kbCategory: 'All',
     activeCaseId: null,
@@ -563,6 +564,56 @@
     });
   }
 
+  function openCategoryModal(catName) {
+    const cat = window.RSVData.CATEGORIES.find((c) => c.name === catName);
+    if (!cat) return;
+    openModal(`
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="cat-icon-box ${esc(cat.tone)}" style="width:42px;height:42px">${icon(cat.icon, 20)}</span>
+          <div>
+            <h2 id="modalTitle">${esc(cat.name)}</h2>
+            <span class="cat-sla-pill" style="margin-top:4px">${icon('clock', 12)} ${cat.slaHours}h Target SLA</span>
+          </div>
+        </div>
+        <button class="icon-btn" data-close-modal aria-label="Close category guide">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:16px">
+        <p style="font-size:14px;color:var(--slate-600);line-height:1.6">${esc(cat.description)}</p>
+        <div class="cat-guide-section">
+          <div class="cat-sec-title"><span class="cat-sec-icon">${icon('checkCircle', 15)}</span><h3>Eligibility Requirements</h3></div>
+          <ul class="cat-check-list">${cat.eligibility.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        </div>
+        <div class="cat-guide-section">
+          <div class="cat-sec-title"><span class="cat-sec-icon navy">${icon('shieldCheck', 15)}</span><h3>Responsible Authorities</h3></div>
+          <div class="cat-auth-stack">
+            <div class="cat-auth-item"><small>Primary Handling Authority</small><strong>${esc(cat.authorities.primary)}</strong></div>
+            <div class="cat-auth-item"><small>Escalation Authority</small><strong>${esc(cat.authorities.escalation)}</strong></div>
+            <div class="cat-auth-item"><small>Contact Desk &amp; Window</small><strong>${esc(cat.authorities.contact)}</strong><span>${esc(cat.authorities.reviewWindow)}</span></div>
+          </div>
+        </div>
+        <div class="cat-guide-section">
+          <div class="cat-sec-title"><span class="cat-sec-icon">${icon('layers', 15)}</span><h3>Resolution Procedures</h3></div>
+          <ol class="cat-step-list">${cat.procedures.map((s, i) => `<li><span class="cat-step-num">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal>Close</button>
+        <button type="button" class="btn btn-primary" data-modal-new-cat="${esc(cat.name)}">
+          <span class="btn-icon">${icon('plus', 15)}</span>
+          <span>Submit Grievance Here</span>
+        </button>
+      </div>
+    `);
+    const goBtn = modalDialog.querySelector('[data-modal-new-cat]');
+    if (goBtn) {
+      goBtn.addEventListener('click', () => {
+        closeModal();
+        openNewCaseModal(goBtn.dataset.modalNewCat);
+      });
+    }
+  }
+
   function openNewKbModal() {
     openModal(`
       <div class="modal-head">
@@ -804,6 +855,12 @@
 
     const catSortBtn = target.closest('[data-cat-sort]');
     if (catSortBtn) { ui.catSort = catSortBtn.dataset.catSort; renderRoute('categories'); return; }
+
+    const catLayoutBtn = target.closest('[data-cat-layout]');
+    if (catLayoutBtn) { ui.catLayout = catLayoutBtn.dataset.catLayout; renderRoute('categories'); return; }
+
+    const openCatBtn = target.closest('[data-open-category]');
+    if (openCatBtn) { openCategoryModal(openCatBtn.dataset.openCategory); return; }
 
     const filterCatBtn = target.closest('[data-filter-category]');
     if (filterCatBtn) {

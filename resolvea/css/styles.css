@@ -4081,6 +4081,234 @@ svg.icon {
   margin-top: 2px;
 }
 
+.cat-actions-3 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cat-authority-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--sky-50);
+  border: 1px solid var(--sky-100);
+  color: var(--navy-800);
+  font-size: 11.75px;
+  font-weight: 600;
+}
+
+.cat-authority-chip .icon { color: var(--sky-600); }
+
+/* Detailed Category Guide View */
+.cat-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cat-guide-card {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.cat-guide-card:hover {
+  border-color: var(--sky-300);
+  box-shadow: var(--shadow-sm);
+}
+
+.cat-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ice-100);
+}
+
+.cat-guide-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 780px;
+}
+
+.cat-guide-title-wrap h2 {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--navy-900);
+}
+
+.cat-guide-desc {
+  font-size: 13.75px;
+  color: var(--slate-600);
+  margin-top: 6px;
+  line-height: 1.55;
+}
+
+.cat-guide-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.cat-guide-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cat-guide-section {
+  background: var(--ice-50);
+  border: 1px solid var(--ice-200);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cat-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-sec-title h3 {
+  font-size: 13.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--navy-900);
+}
+
+.cat-sec-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--sky-100);
+  color: var(--sky-600);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cat-sec-icon.navy {
+  background: var(--navy-900);
+  color: var(--sky-300);
+}
+
+.cat-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cat-check-list li {
+  position: relative;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--slate-700);
+  line-height: 1.5;
+}
+
+.cat-check-list li::before {
+  content: '✓';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--sky-600);
+  font-weight: 800;
+}
+
+.cat-auth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cat-auth-item {
+  background: var(--white);
+  border: 1px solid var(--ice-200);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.cat-auth-item small {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sky-700);
+  margin-bottom: 2px;
+}
+
+.cat-auth-item strong {
+  display: block;
+  font-size: 12.75px;
+  color: var(--navy-900);
+  line-height: 1.4;
+}
+
+.cat-auth-item span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--slate-500);
+  margin-top: 2px;
+}
+
+.cat-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cat-step-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--slate-700);
+  line-height: 1.48;
+}
+
+.cat-step-num {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--navy-900);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.modal-wide {
+  width: min(780px, 100%);
+}
+
+@media (max-width: 1180px) {
+  .cat-guide-cols { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 1280px) {
   .categories-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
