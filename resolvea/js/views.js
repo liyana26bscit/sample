@@ -54,16 +54,32 @@ window.RSVViews = (function () {
   }
 
   /* ----------------------------------------------------------------------
-     1. DASHBOARD VIEW
+     1. DASHBOARD VIEW — Grievance Statistics, Quick Actions & Activities
      ---------------------------------------------------------------------- */
   function dashboard(state, ui) {
-    const openCount = state.cases.filter((c) => c.status !== 'resolved').length;
+    const totalCount = state.cases.length;
+    const statusOpen = state.cases.filter((c) => c.status === 'open').length;
+    const statusProgress = state.cases.filter((c) => c.status === 'in-progress').length;
+    const statusPending = state.cases.filter((c) => c.status === 'pending').length;
     const resolvedCount = state.cases.filter((c) => c.status === 'resolved').length;
+    const activeCount = totalCount - resolvedCount;
     const urgentCount = state.cases.filter((c) => c.priority === 'urgent' && c.status !== 'resolved').length;
+    const resolutionPct = totalCount ? Math.round((resolvedCount / totalCount) * 100) : 0;
     const slaRate = getSlaRate(state.cases);
     const series = window.RSVData.getTrendSeries(ui.dashRange);
     const catItems = getCategoryCounts(state.cases);
     const recent = state.cases.slice(0, 6);
+    const activeName = (state.currentUser && state.currentUser.name) ? state.currentUser.name.split(' ')[0] : 'Ananya';
+
+    const actFilter = ui.activityFilter || 'all';
+    const filteredActivities = state.activity.filter((a) => {
+      const plain = String(a.text || '').toLowerCase();
+      if (actFilter === 'resolved') return a.icon === 'checkCircle' || plain.includes('resolved');
+      if (actFilter === 'updates') return a.icon === 'messageSquare' || a.icon === 'plus' || a.icon === 'shieldCheck';
+      return true;
+    });
+
+    const pct = (n) => totalCount ? ((n / totalCount) * 100).toFixed(1) : '0';
 
     return `
       <section class="page-enter">
@@ -71,79 +87,154 @@ window.RSVViews = (function () {
           <div class="hero-content">
             <div class="hero-eyebrow">
               <span class="sla-dot"></span>
-              <span>RESOLVEA Command Center · Live Operations</span>
+              <span>RESOLVEA Command Center · Grievance Operations</span>
             </div>
-            <h1>Good afternoon, Ananya. Let’s keep every resolution on track.</h1>
-            <p>You have <strong>${openCount} active cases</strong> across your queues${urgentCount ? ` — including <strong>${urgentCount} urgent</strong> item requiring attention` : ''}. Overall SLA compliance stands at <strong>${slaRate}%</strong>.</p>
+            <h1>Welcome back, ${esc(activeName)}. Every grievance tracked in real time.</h1>
+            <p>Currently managing <strong>${totalCount} total grievances</strong> with <strong>${activeCount} active</strong>${urgentCount ? ` (<strong>${urgentCount} urgent</strong>)` : ''} and <strong>${resolutionPct}% resolved</strong>. SLA compliance holds at <strong>${slaRate}%</strong>.</p>
           </div>
           <div class="hero-actions">
             <button class="btn btn-sky" data-action="new-case">
               <span class="btn-icon">${icon('plus', 17)}</span>
-              <span>Create Case</span>
+              <span>Submit Grievance</span>
             </button>
             <a href="#cases" class="btn btn-outline-light">
-              <span>Manage Queue</span>
+              <span>View Queue</span>
               <span class="btn-icon">${icon('arrowRight', 16)}</span>
             </a>
           </div>
         </div>
 
-        <div class="kpi-grid">
-          <article class="card kpi-card">
+        <!-- Grievance Statistics Grid (6 clickable stat cards) -->
+        <div class="section-inline-head">
+          <div>
+            <h2>Grievance Statistics</h2>
+            <p>Live counts across every resolution stage — click any card to filter the queue</p>
+          </div>
+          <span class="tag">${resolutionPct}% Resolution Rate</span>
+        </div>
+
+        <div class="griev-stats-grid">
+          <article class="card kpi-card stat-clickable" data-dash-filter-status="all" role="button" tabindex="0">
             <div class="kpi-top">
-              <span class="kpi-label">Active Cases</span>
-              <span class="kpi-icon navy">${icon('inbox')}</span>
+              <span class="kpi-label">Total Grievances</span>
+              <span class="kpi-icon navy">${icon('layers', 17)}</span>
             </div>
-            <div class="kpi-value">${openCount}</div>
-            <div class="kpi-meta">
-              <span class="trend-pill trend-info">${urgentCount} Urgent</span>
-              <span>Across 4 priority queues</span>
-            </div>
+            <div class="kpi-value">${totalCount}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-info">${activeCount} active</span></div>
           </article>
 
-          <article class="card kpi-card">
+          <article class="card kpi-card stat-clickable" data-dash-filter-status="open" role="button" tabindex="0">
             <div class="kpi-top">
-              <span class="kpi-label">Resolved Cases</span>
-              <span class="kpi-icon">${icon('checkCircle')}</span>
+              <span class="kpi-label">Open</span>
+              <span class="kpi-icon">${icon('inbox', 17)}</span>
+            </div>
+            <div class="kpi-value">${statusOpen}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-info">${pct(statusOpen)}% share</span></div>
+          </article>
+
+          <article class="card kpi-card stat-clickable" data-dash-filter-status="in-progress" role="button" tabindex="0">
+            <div class="kpi-top">
+              <span class="kpi-label">In Progress</span>
+              <span class="kpi-icon">${icon('zap', 17)}</span>
+            </div>
+            <div class="kpi-value">${statusProgress}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-info">${urgentCount} urgent</span></div>
+          </article>
+
+          <article class="card kpi-card stat-clickable" data-dash-filter-status="pending" role="button" tabindex="0">
+            <div class="kpi-top">
+              <span class="kpi-label">Pending</span>
+              <span class="kpi-icon">${icon('clock', 17)}</span>
+            </div>
+            <div class="kpi-value">${statusPending}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-warn">Awaiting reply</span></div>
+          </article>
+
+          <article class="card kpi-card stat-clickable" data-dash-filter-status="resolved" role="button" tabindex="0">
+            <div class="kpi-top">
+              <span class="kpi-label">Resolved</span>
+              <span class="kpi-icon">${icon('checkCircle', 17)}</span>
             </div>
             <div class="kpi-value">${resolvedCount}</div>
-            <div class="kpi-meta">
-              <span class="trend-pill trend-up">+14.2%</span>
-              <span>vs previous period</span>
-            </div>
+            <div class="kpi-meta"><span class="trend-pill trend-up">${resolutionPct}% closed</span></div>
           </article>
 
-          <article class="card kpi-card">
-            <div class="kpi-top">
-              <span class="kpi-label">Avg. Resolution Time</span>
-              <span class="kpi-icon">${icon('clock')}</span>
-            </div>
-            <div class="kpi-value">${series.avgHours}h</div>
-            <div class="kpi-meta">
-              <span class="trend-pill trend-up">-18m faster</span>
-              <span>Target: under 4.0h</span>
-            </div>
-          </article>
-
-          <article class="card kpi-card">
+          <article class="card kpi-card stat-clickable" data-action="go-analytics" role="button" tabindex="0">
             <div class="kpi-top">
               <span class="kpi-label">SLA Compliance</span>
-              <span class="kpi-icon navy">${icon('shieldCheck')}</span>
+              <span class="kpi-icon navy">${icon('shieldCheck', 17)}</span>
             </div>
             <div class="kpi-value">${slaRate}%</div>
-            <div class="kpi-meta">
-              <span class="trend-pill trend-up">+1.8%</span>
-              <span>Healthy threshold ≥ 94%</span>
-            </div>
+            <div class="kpi-meta"><span class="trend-pill trend-up">Avg ${series.avgHours}h</span></div>
           </article>
         </div>
 
+        <!-- Status Distribution Strip -->
+        <div class="card card-pad status-dist-card">
+          <div class="status-dist-head">
+            <span style="font-weight:700;font-size:13.5px;color:var(--navy-900)">Resolution Status Breakdown</span>
+            <div class="status-dist-legend">
+              <span><i style="background:#0284C7"></i>Open (${statusOpen})</span>
+              <span><i style="background:#1D4ED8"></i>In Progress (${statusProgress})</span>
+              <span><i style="background:#D97706"></i>Pending (${statusPending})</span>
+              <span><i style="background:#0F766E"></i>Resolved (${resolvedCount})</span>
+            </div>
+          </div>
+          <div class="status-dist-bar" role="img" aria-label="Status distribution bar">
+            <span style="width:${pct(statusOpen)}%;background:#0284C7" title="Open: ${statusOpen}"></span>
+            <span style="width:${pct(statusProgress)}%;background:#1D4ED8" title="In Progress: ${statusProgress}"></span>
+            <span style="width:${pct(statusPending)}%;background:#D97706" title="Pending: ${statusPending}"></span>
+            <span style="width:${pct(resolvedCount)}%;background:#0F766E" title="Resolved: ${resolvedCount}"></span>
+          </div>
+        </div>
+
+        <!-- Quick Action Buttons -->
+        <div class="section-inline-head" style="margin-top:20px">
+          <div>
+            <h2>Quick Actions</h2>
+            <p>Jump straight into common grievance management tasks</p>
+          </div>
+        </div>
+
+        <div class="quick-actions-grid">
+          <button type="button" class="qa-btn qa-primary" data-action="new-case">
+            <span class="qa-icon">${icon('plus', 19)}</span>
+            <span class="qa-label"><strong>Submit Grievance</strong><small>Log a new issue</small></span>
+          </button>
+
+          <button type="button" class="qa-btn" data-dash-filter-status="all">
+            <span class="qa-icon">${icon('table', 18)}</span>
+            <span class="qa-label"><strong>Track Queue</strong><small>View all ${totalCount} items</small></span>
+          </button>
+
+          <button type="button" class="qa-btn" data-action="go-kanban">
+            <span class="qa-icon">${icon('columns', 18)}</span>
+            <span class="qa-label"><strong>Kanban Board</strong><small>Visual triage view</small></span>
+          </button>
+
+          <button type="button" class="qa-btn" data-action="filter-urgent">
+            <span class="qa-icon qa-warn">${icon('alertTriangle', 18)}</span>
+            <span class="qa-label"><strong>Urgent Queue</strong><small>${urgentCount} critical open</small></span>
+          </button>
+
+          <button type="button" class="qa-btn" data-action="export-csv">
+            <span class="qa-icon">${icon('download', 18)}</span>
+            <span class="qa-label"><strong>Export CSV</strong><small>Download report</small></span>
+          </button>
+
+          <button type="button" class="qa-btn" data-action="go-analytics">
+            <span class="qa-icon">${icon('barChart', 18)}</span>
+            <span class="qa-label"><strong>View Analytics</strong><small>Trends &amp; heatmaps</small></span>
+          </button>
+        </div>
+
+        <!-- Trend & Category Charts -->
         <div class="dashboard-grid-charts">
           <article class="card card-pad">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Resolution Volume Trend</h2>
-                <p class="card-subtitle">Incoming vs. resolved cases across operational queues</p>
+                <h2 class="card-title">Grievance Resolution Trend</h2>
+                <p class="card-subtitle">Incoming vs. resolved grievances across queues</p>
               </div>
               <div class="segmented" role="group" aria-label="Dashboard chart range">
                 ${['7d', '30d', '90d'].map((r) => `<button data-dash-range="${r}" class="${ui.dashRange === r ? 'active' : ''}">${r.toUpperCase()}</button>`).join('')}
@@ -153,39 +244,40 @@ window.RSVViews = (function () {
               ${window.RSVCharts.areaChart(series.labels, series.opened, series.resolved, 'dashTrend')}
             </div>
             <div class="chart-legend">
-              <span class="legend-item"><span class="legend-swatch" style="background:#0EA5E9"></span>Resolved Cases</span>
-              <span class="legend-item"><span class="legend-swatch" style="background:#0A192F"></span>Opened Cases</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#0EA5E9"></span>Resolved Grievances</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#0A192F"></span>Opened Grievances</span>
             </div>
           </article>
 
           <article class="card card-pad">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Cases by Category</h2>
-                <p class="card-subtitle">Distribution across ${state.cases.length} tracked records</p>
+                <h2 class="card-title">Grievances by Category</h2>
+                <p class="card-subtitle">Distribution across ${totalCount} tracked records</p>
               </div>
             </div>
             <div data-chart-box>
-              ${window.RSVCharts.donutChart(catItems, state.cases.length, 'Total Cases')}
+              ${window.RSVCharts.donutChart(catItems, totalCount, 'Total')}
             </div>
           </article>
         </div>
 
+        <!-- Recent Grievances Table & Recent Activities Timeline -->
         <div class="dashboard-grid-bottom">
           <article class="card">
             <div class="card-header" style="padding: 20px 22px 0;">
               <div>
-                <h2 class="card-title">Recent Cases</h2>
-                <p class="card-subtitle">Click any row to open full timeline & resolution controls</p>
+                <h2 class="card-title">Recent Grievances</h2>
+                <p class="card-subtitle">Click any row to open timeline &amp; resolution controls</p>
               </div>
-              <a href="#cases" class="btn btn-outline btn-sm">View All Cases</a>
+              <a href="#cases" class="btn btn-outline btn-sm">View All</a>
             </div>
             <div class="table-wrap" style="margin-top: 10px;">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th>ID</th>
-                    <th>Case Summary</th>
+                    <th>Summary</th>
                     <th>Priority</th>
                     <th>Status</th>
                     <th>Assignee</th>
@@ -220,20 +312,33 @@ window.RSVViews = (function () {
           <article class="card card-pad">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Live Activity Feed</h2>
-                <p class="card-subtitle">Latest team resolutions & updates</p>
+                <h2 class="card-title">Recent Activities</h2>
+                <p class="card-subtitle">${filteredActivities.length} event${filteredActivities.length === 1 ? '' : 's'} shown</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Filter recent activities">
+                <button data-activity-filter="all" class="${actFilter === 'all' ? 'active' : ''}">All</button>
+                <button data-activity-filter="updates" class="${actFilter === 'updates' ? 'active' : ''}">Updates</button>
+                <button data-activity-filter="resolved" class="${actFilter === 'resolved' ? 'active' : ''}">Resolved</button>
               </div>
             </div>
-            <div class="activity-list">
-              ${state.activity.slice(0, 6).map((a) => `
-                <div class="activity-item">
-                  <span class="activity-icon">${icon(a.icon, 15)}</span>
-                  <div>
-                    <div class="activity-text">${a.text}</div>
-                    <div class="activity-time">${esc(a.time)}</div>
+            <div class="activity-list activity-timeline">
+              ${filteredActivities.length ? filteredActivities.slice(0, 7).map((a) => {
+                const match = String(a.text || '').match(/RSV-\d+/);
+                const caseIdAttr = match ? `data-open-case="${esc(match[0])}" class="activity-item activity-clickable"` : 'class="activity-item"';
+                const tone = a.icon === 'checkCircle' ? 'act-teal' : a.icon === 'alertTriangle' ? 'act-rose' : a.icon === 'shieldCheck' ? 'act-navy' : '';
+                return `
+                  <div ${caseIdAttr}>
+                    <span class="activity-icon ${tone}">${icon(a.icon, 15)}</span>
+                    <div style="flex:1;min-width:0">
+                      <div class="activity-text">${a.text}</div>
+                      <div class="activity-meta-row">
+                        <span class="activity-time">${esc(a.time)}</span>
+                        ${match ? `<span class="activity-case-link">Open ${esc(match[0])} →</span>` : ''}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              `).join('')}
+                `;
+              }).join('') : `<p style="font-size:13px;color:var(--slate-400);padding:14px 0">No activities match this filter yet.</p>`}
             </div>
           </article>
         </div>

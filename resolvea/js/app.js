@@ -27,6 +27,7 @@
     forgotEmail: '',
     forgotDemoCode: null,
     dashRange: '7d',
+    activityFilter: 'all',
     analyticsRange: '7d',
     caseView: 'table',
     caseQuery: '',
@@ -762,6 +763,19 @@
     const dashRange = target.closest('[data-dash-range]');
     if (dashRange) { ui.dashRange = dashRange.dataset.dashRange; renderRoute('dashboard'); return; }
 
+    const actFilterBtn = target.closest('[data-activity-filter]');
+    if (actFilterBtn) { ui.activityFilter = actFilterBtn.dataset.activityFilter; renderRoute('dashboard'); return; }
+
+    const dashStatusEl = target.closest('[data-dash-filter-status]');
+    if (dashStatusEl) {
+      ui.caseStatus = dashStatusEl.dataset.dashFilterStatus;
+      ui.casePriority = 'all';
+      ui.caseAssignee = 'all';
+      ui.caseView = 'table';
+      navigate('cases');
+      return;
+    }
+
     const anRange = target.closest('[data-analytics-range]');
     if (anRange) { ui.analyticsRange = anRange.dataset.analyticsRange; renderRoute('analytics'); return; }
 
@@ -840,7 +854,20 @@
     if (actionEl) {
       const act = actionEl.dataset.action;
       if (act === 'new-case') openNewCaseModal();
-      else if (act === 'new-kb') openNewKbModal();
+      else if (act === 'go-kanban') {
+        ui.caseStatus = 'all';
+        ui.casePriority = 'all';
+        ui.caseView = 'board';
+        navigate('cases');
+      } else if (act === 'filter-urgent') {
+        ui.caseStatus = 'all';
+        ui.casePriority = 'urgent';
+        ui.caseAssignee = 'all';
+        ui.caseView = 'table';
+        navigate('cases');
+      } else if (act === 'go-analytics') {
+        navigate('analytics');
+      } else if (act === 'new-kb') openNewKbModal();
       else if (act === 'export-csv') exportCsv();
       else if (act === 'export-json') exportJson();
       else if (act === 'clear-filters') {
