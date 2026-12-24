@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RESOLVEA — Modern Issue & Resolution Platform</title>
+  <meta name="description" content="RESOLVEA is a modern, responsive resolution and operations workspace designed for clarity, speed, and SLA excellence." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='11' fill='%230A192F'/%3E%3Cpath d='M12 29V11h8.8c4.2 0 7.2 2.4 7.2 6.2 0 2.7-1.5 4.8-4 5.7L28.5 29h-5l-4-5.4H16V29h-4zm4-9.1h4.5c2 0 3.3-1 3.3-2.7s-1.3-2.6-3.3-2.6H16v5.3z' fill='%23FFFFFF'/%3E%3Ccircle cx='29.5' cy='10.5' r='3.5' fill='%2338BDF8'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-theme="classic">
+  <!-- App Shell (hidden when viewing the Brand Home landing page) -->
+  <div id="appShell" class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Navy Blue Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-header">
+        <a href="#dashboard" class="brand" aria-label="RESOLVEA Dashboard">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="36" height="36" rx="10" fill="url(#rsvGrad)" />
+              <path d="M11 25.5V10.5h7.6c3.7 0 6.2 2 6.2 5.2 0 2.3-1.3 4-3.4 4.8L25.5 25.5h-4.3l-3.6-4.6H15v4.6h-4zm4-7.9h3.4c1.6 0 2.6-.8 2.6-2.1 0-1.3-1-2.1-2.6-2.1H15v4.2z" fill="#FFFFFF" />
+              <circle cx="26.5" cy="9.5" r="3" fill="#38BDF8" />
+              <defs>
+                <linearGradient id="rsvGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#1E3A5F" />
+                  <stop offset="1" stop-color="#0A192F" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">RESOLVEA</span>
+            <span class="brand-sub">Resolution Cloud</span>
+          </span>
+        </a>
+        <button id="sidebarCloseBtn" class="icon-btn sidebar-close-btn" aria-label="Close navigation menu"></button>
+      </div>
+
+      <div class="sidebar-cta">
+        <button id="sidebarNewCaseBtn" class="btn btn-sky btn-block">
+          <span class="btn-icon" data-icon="plus"></span>
+          <span>New Case</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <div class="nav-group-label">Workspace</div>
+        <a href="#dashboard" class="nav-item" data-route="dashboard">
+          <span class="nav-icon" data-icon="layoutDashboard"></span>
+          <span class="nav-label">Dashboard</span>
+        </a>
+        <a href="#cases" class="nav-item" data-route="cases">
+          <span class="nav-icon" data-icon="inbox"></span>
+          <span class="nav-label">Cases</span>
+          <span class="nav-badge" id="navOpenBadge">0</span>
+        </a>
+        <a href="#analytics" class="nav-item" data-route="analytics">
+          <span class="nav-icon" data-icon="barChart"></span>
+          <span class="nav-label">Analytics</span>
+        </a>
+
+        <div class="nav-group-label">Operations</div>
+        <a href="#team" class="nav-item" data-route="team">
+          <span class="nav-icon" data-icon="users"></span>
+          <span class="nav-label">Team</span>
+        </a>
+        <a href="#knowledge" class="nav-item" data-route="knowledge">
+          <span class="nav-icon" data-icon="bookOpen"></span>
+          <span class="nav-label">Knowledge Base</span>
+        </a>
+
+        <div class="nav-group-label">System</div>
+        <a href="#home" class="nav-item" data-route="home">
+          <span class="nav-icon" data-icon="sparkles"></span>
+          <span class="nav-label">Brand Home</span>
+        </a>
+        <a href="#settings" class="nav-item" data-route="settings">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span class="nav-label">Settings</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sla-widget">
+          <div class="sla-widget-head">
+            <span class="sla-dot"></span>
+            <span class="sla-title">System SLA Status</span>
+          </div>
+          <div class="sla-value" id="sidebarSlaValue">96.4%</div>
+          <div class="sla-bar">
+            <div class="sla-bar-fill" id="sidebarSlaFill" style="width: 96.4%"></div>
+          </div>
+          <p class="sla-note">All resolution queues healthy</p>
+        </div>
+
+        <button id="collapseSidebarBtn" class="collapse-btn" aria-label="Collapse sidebar">
+          <span class="nav-icon" data-icon="panelLeft"></span>
+          <span class="nav-label">Collapse Menu</span>
+        </button>
+
+        <div class="user-card">
+          <div class="avatar avatar-sky">AM</div>
+          <div class="user-meta">
+            <div class="user-name">Ananya Menon</div>
+            <div class="user-role">Operations Lead</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" aria-label="Open navigation menu"></button>
+          <div class="breadcrumb">
+            <span class="breadcrumb-root">RESOLVEA</span>
+            <span class="breadcrumb-sep">/</span>
+            <span id="pageTitle" class="breadcrumb-current">Dashboard</span>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <button id="commandSearchBtn" class="search-trigger" aria-label="Search cases, playbooks, or commands">
+            <span class="search-trigger-icon" data-icon="search"></span>
+            <span class="search-trigger-text">Search cases, playbooks, team...</span>
+            <kbd class="kbd-hint">Ctrl K</kbd>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <a href="#home" class="btn btn-ghost btn-sm topbar-home-link">
+            <span class="btn-icon" data-icon="globe"></span>
+            <span>Overview Site</span>
+          </a>
+
+          <div class="notif-wrapper">
+            <button id="notifBtn" class="icon-btn notif-btn" aria-label="Notifications" aria-expanded="false">
+              <span data-icon="bell"></span>
+              <span id="notifDot" class="notif-count">3</span>
+            </button>
+            <div id="notifPopover" class="notif-popover" role="dialog" aria-label="Notifications panel" hidden>
+              <div class="notif-header">
+                <h3>Notifications</h3>
+                <button id="markAllReadBtn" class="text-link">Mark all read</button>
+              </div>
+              <div id="notifList" class="notif-list"></div>
+            </div>
+          </div>
+
+          <button id="topbarNewCaseBtn" class="btn btn-primary btn-sm topbar-cta">
+            <span class="btn-icon" data-icon="plus"></span>
+            <span class="hide-xs">New Case</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Dynamic Route Content -->
+      <main id="mainContent" class="main-content" tabindex="-1"></main>
+    </div>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <a href="#dashboard" class="mobile-nav-item" data-route="dashboard">
+        <span data-icon="layoutDashboard"></span>
+        <span>Home</span>
+      </a>
+      <a href="#cases" class="mobile-nav-item" data-route="cases">
+        <span data-icon="inbox"></span>
+        <span>Cases</span>
+      </a>
+      <button id="mobileQuickCreateBtn" class="mobile-nav-fab" aria-label="Create new case">
+        <span data-icon="plus"></span>
+      </button>
+      <a href="#analytics" class="mobile-nav-item" data-route="analytics">
+        <span data-icon="barChart"></span>
+        <span>Analytics</span>
+      </a>
+      <a href="#knowledge" class="mobile-nav-item" data-route="knowledge">
+        <span data-icon="bookOpen"></span>
+        <span>Guides</span>
+      </a>
+    </nav>
+  </div>
+
+  <!-- Brand Landing Page View (Standalone responsive marketing home) -->
+  <div id="landingShell" class="landing-shell" hidden></div>
+
+  <!-- Slide-Over Case Detail Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="caseDrawer" class="case-drawer" role="dialog" aria-modal="true" aria-label="Case details" hidden></aside>
+
+  <!-- Generic Modal Container -->
+  <div id="modalBackdrop" class="modal-backdrop" hidden>
+    <div id="modalDialog" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></div>
+  </div>
+
+  <!-- Command Palette -->
+  <div id="commandBackdrop" class="command-backdrop" hidden>
+    <div class="command-dialog" role="dialog" aria-modal="true" aria-label="Quick command palette">
+      <div class="command-input-wrap">
+        <span data-icon="search"></span>
+        <input id="commandInput" type="text" placeholder="Type a command or search cases, playbooks, people..." autocomplete="off" />
+        <button id="commandCloseBtn" class="kbd-hint kbd-btn" aria-label="Close search">ESC</button>
+      </div>
+      <div id="commandResults" class="command-results"></div>
+    </div>
+  </div>
+
+  <!-- Floating Tooltip for SVG Charts -->
+  <div id="chartTooltip" class="chart-tooltip" hidden></div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- App Scripts -->
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

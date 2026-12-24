@@ -1,0 +1,916 @@
+/* ==========================================================================
+   RESOLVEA — Interactive Application Controller & State Manager
+   ========================================================================== */
+(function () {
+  const ROUTE_TITLES = {
+    dashboard: 'Dashboard',
+    cases: 'Cases',
+    analytics: 'Analytics',
+    team: 'Team',
+    knowledge: 'Knowledge Base',
+    settings: 'Settings',
+    home: 'Brand Home'
+  };
+
+  let state = window.RSVData.load();
+  let ui = {
+    route: 'home',
+    landingTab: 'queue',
+    dashRange: '7d',
+    analyticsRange: '7d',
+    caseView: 'table',
+    caseQuery: '',
+    caseStatus: 'all',
+    casePriority: 'all',
+    caseAssignee: 'all',
+    kbQuery: '',
+    kbCategory: 'All',
+    activeCaseId: null,
+    lastDeleted: null
+  };
+
+  const esc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const icon = (n, sz) => window.RSVIcons.get(n, sz);
+
+  /* Elements */
+  const appShell = document.getElementById('appShell');
+  const landingShell = document.getElementById('landingShell');
+  const mainContent = document.getElementById('mainContent');
+  const pageTitle = document.getElementById('pageTitle');
+  const sidebar = document.getElementById('sidebar');
+  const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const caseDrawer = document.getElementById('caseDrawer');
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalDialog = document.getElementById('modalDialog');
+  const commandBackdrop = document.getElementById('commandBackdrop');
+  const commandInput = document.getElementById('commandInput');
+  const commandResults = document.getElementById('commandResults');
+  const notifBtn = document.getElementById('notifBtn');
+  const notifPopover = document.getElementById('notifPopover');
+  const notifList = document.getElementById('notifList');
+  const notifDot = document.getElementById('notifDot');
+
+  function persist() {
+    window.RSVData.save(state);
+    updateShellBadges();
+  }
+
+  function applyTheme(theme) {
+    document.body.dataset.theme = theme || 'classic';
+  }
+
+  function updateShellBadges() {
+    const openCount = state.cases.filter((c) => c.status !== 'resolved').length;
+    const openBadge = document.getElementById('navOpenBadge');
+    if (openBadge) openBadge.textContent = String(openCount);
+
+    const slaVal = window.RSVViews.getSlaRate(state.cases);
+    const slaEl = document.getElementById('sidebarSlaValue');
+    const slaFill = document.getElementById('sidebarSlaFill');
+    if (slaEl) slaEl.textContent = `${slaVal}%`;
+    if (slaFill) slaFill.style.width = `${slaVal}%`;
+
+    const unread = state.notifications.filter((n) => n.unread).length;
+    if (notifDot) {
+      notifDot.textContent = String(unread);
+      notifDot.classList.toggle('empty', unread === 0);
+    }
+    renderNotifications();
+  }
+
+  function renderNotifications() {
+    if (!notifList) return;
+    notifList.innerHTML = state.notifications.map((n) => `
+      <div class="notif-item ${n.unread ? 'unread' : ''}" data-notif-id="${esc(n.id)}" data-notif-case="${esc(n.caseId || '')}">
+        <span class="notif-dot"></span>
+        <div>
+          <div class="notif-title">${esc(n.title)}</div>
+          <div class="notif-body">${esc(n.body)}</div>
+          <div class="notif-time">${esc(n.time)}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function showToast(message, actionLabel, onAction) {
+    const stack = document.getElementById('toastStack');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = `<span style="color:var(--sky-300);display:inline-flex">${icon('checkCircle', 16)}</span><span>${esc(message)}</span>`;
+    if (actionLabel && typeof onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', () => {
+        onAction();
+        el.remove();
+      });
+      el.appendChild(btn);
+    }
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      el.style.transition = 'all 0.2s ease';
+      setTimeout(() => el.remove(), 220);
+    }, 3600);
+  }
+
+  /* Routing */
+  function parseHash() {
+    const raw = window.location.hash.replace(/^#/, '').trim();
+    return ROUTE_TITLES[raw] ? raw : 'home';
+  }
+
+  function navigate(route) {
+    if (window.location.hash !== `#${route}`) {
+      window.location.hash = `#${route}`;
+    } else {
+      renderRoute(route);
+    }
+    closeMobileSidebar();
+  }
+
+  function renderRoute(route) {
+    ui.route = route;
+    applyTheme(state.settings.theme);
+
+    if (route === 'home') {
+      appShell.hidden = true;
+      landingShell.hidden = false;
+      landingShell.innerHTML = window.RSVViews.home(state, ui);
+      bindLandingControls();
+      return;
+    }
+
+    landingShell.hidden = true;
+    appShell.hidden = false;
+    pageTitle.textContent = ROUTE_TITLES[route] || 'Dashboard';
+
+    document.querySelectorAll('[data-route]').forEach((el) => {
+      el.classList.toggle('active', el.dataset.route === route);
+    });
+
+    const viewFn = window.RSVViews[route] || window.RSVViews.dashboard;
+    mainContent.innerHTML = viewFn(state, ui);
+    mainContent.querySelectorAll('[data-chart-box]').forEach((box) => {
+      window.RSVCharts.bindTooltips(box);
+    });
+
+    bindViewInputs();
+    updateShellBadges();
+  }
+
+  function bindViewInputs() {
+    const caseSearch = document.getElementById('caseSearchInput');
+    if (caseSearch) {
+      caseSearch.addEventListener('input', (e) => {
+        ui.caseQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderRoute('cases');
+        const next = document.getElementById('caseSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      });
+    }
+
+    const kbSearch = document.getElementById('kbSearchInput');
+    if (kbSearch) {
+      kbSearch.addEventListener('input', (e) => {
+        ui.kbQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderRoute('knowledge');
+        const next = document.getElementById('kbSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      });
+    }
+
+    const fStatus = document.getElementById('filterStatus');
+    if (fStatus) fStatus.addEventListener('change', (e) => { ui.caseStatus = e.target.value; renderRoute('cases'); });
+    const fPrio = document.getElementById('filterPriority');
+    if (fPrio) fPrio.addEventListener('change', (e) => { ui.casePriority = e.target.value; renderRoute('cases'); });
+    const fAssignee = document.getElementById('filterAssignee');
+    if (fAssignee) fAssignee.addEventListener('change', (e) => { ui.caseAssignee = e.target.value; renderRoute('cases'); });
+
+    const settingsForm = document.getElementById('settingsForm');
+    if (settingsForm) {
+      settingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.settings.workspaceName = document.getElementById('setWsName').value.trim() || state.settings.workspaceName;
+        state.settings.supportEmail = document.getElementById('setEmail').value.trim() || state.settings.supportEmail;
+        state.settings.timezone = document.getElementById('setTz').value;
+        state.settings.slaUrgent = Number(document.getElementById('setSlaUrgent').value) || 2;
+        state.settings.slaHigh = Number(document.getElementById('setSlaHigh').value) || 6;
+        persist();
+        showToast('Workspace preferences saved');
+      });
+    }
+  }
+
+  /* Case Slide-Over Drawer */
+  function openCaseDrawer(caseId) {
+    const c = state.cases.find((item) => item.id === caseId);
+    if (!c) return;
+    ui.activeCaseId = c.id;
+    const m = window.RSVData.getMember(c.assigneeId);
+
+    caseDrawer.innerHTML = `
+      <div class="drawer-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+            <span class="case-id" style="font-size:13.5px">${esc(c.id)}</span>
+            ${window.RSVViews.prioBadge(c.priority)}
+            ${window.RSVViews.statusBadge(c.status)}
+          </div>
+          <h2 style="font-size:18px;line-height:1.3">${esc(c.title)}</h2>
+          <p style="font-size:12.5px;color:var(--slate-500);margin-top:4px">${esc(c.requester)} · ${esc(c.category)}</p>
+        </div>
+        <button class="icon-btn" data-close-drawer aria-label="Close case details">${icon('x', 19)}</button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="drawer-meta-grid">
+          <div class="form-field">
+            <label class="form-label" for="drStatus">Status</label>
+            <select id="drStatus" class="select">
+              <option value="open" ${c.status === 'open' ? 'selected' : ''}>Open</option>
+              <option value="in-progress" ${c.status === 'in-progress' ? 'selected' : ''}>In Progress</option>
+              <option value="pending" ${c.status === 'pending' ? 'selected' : ''}>Pending</option>
+              <option value="resolved" ${c.status === 'resolved' ? 'selected' : ''}>Resolved</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="drPriority">Priority</label>
+            <select id="drPriority" class="select">
+              <option value="urgent" ${c.priority === 'urgent' ? 'selected' : ''}>Urgent</option>
+              <option value="high" ${c.priority === 'high' ? 'selected' : ''}>High</option>
+              <option value="medium" ${c.priority === 'medium' ? 'selected' : ''}>Medium</option>
+              <option value="low" ${c.priority === 'low' ? 'selected' : ''}>Low</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="drAssignee">Assignee</label>
+            <select id="drAssignee" class="select">
+              ${window.RSVData.TEAM.map((tm) => `<option value="${tm.id}" ${c.assigneeId === tm.id ? 'selected' : ''}>${esc(tm.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label">SLA Target</label>
+            <div style="padding:9px 12px;border-radius:9px;background:var(--white);border:1px solid var(--ice-200);font-weight:700;color:${c.status === 'resolved' ? '#0f766e' : 'var(--navy-900)'}">${esc(c.slaDue)}</div>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="font-size:13.5px;margin-bottom:6px">Case Description</h3>
+          <p style="font-size:13.5px;color:var(--slate-600);line-height:1.6">${esc(c.description)}</p>
+        </div>
+
+        <div>
+          <h3 style="font-size:13.5px;margin-bottom:10px">Resolution Thread (${c.comments.length})</h3>
+          <div class="comment-list">
+            ${c.comments.length ? c.comments.map((cm) => `
+              <div class="comment-item">
+                <div class="comment-head">
+                  <strong style="color:var(--navy-900)">${esc(cm.author)}</strong>
+                  <span style="color:var(--slate-400);font-size:11.5px">${esc(cm.time)}</span>
+                </div>
+                <div class="comment-text">${esc(cm.text)}</div>
+              </div>
+            `).join('') : `<p style="font-size:13px;color:var(--slate-400)">No comments yet. Add an update below.</p>`}
+          </div>
+
+          <form id="drawerCommentForm" style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+            <textarea id="drawerCommentInput" class="textarea" placeholder="Add internal note or resolution update for ${esc(m.name)}..." required></textarea>
+            <div style="display:flex;justify-content:flex-end">
+              <button type="submit" class="btn btn-primary btn-sm">
+                <span class="btn-icon">${icon('send', 14)}</span>
+                <span>Post Update</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button class="btn btn-danger btn-sm" data-delete-case="${esc(c.id)}">
+          <span class="btn-icon">${icon('trash', 15)}</span>
+          <span>Delete</span>
+        </button>
+        <div style="display:flex;gap:8px">
+          ${c.status !== 'resolved' ? `
+            <button class="btn btn-sky btn-sm" data-quick-resolve="${esc(c.id)}">
+              <span class="btn-icon">${icon('check', 15)}</span>
+              <span>Mark Resolved</span>
+            </button>
+          ` : `<button class="btn btn-outline btn-sm" data-reopen-case="${esc(c.id)}">Reopen Case</button>`}
+        </div>
+      </div>
+    `;
+
+    drawerBackdrop.hidden = false;
+    caseDrawer.hidden = false;
+
+    document.getElementById('drStatus').addEventListener('change', (e) => {
+      updateCaseField(c.id, { status: e.target.value, slaDue: e.target.value === 'resolved' ? 'Met' : c.slaDue === 'Met' ? '4h 00m' : c.slaDue });
+    });
+    document.getElementById('drPriority').addEventListener('change', (e) => updateCaseField(c.id, { priority: e.target.value }));
+    document.getElementById('drAssignee').addEventListener('change', (e) => updateCaseField(c.id, { assigneeId: e.target.value }));
+
+    document.getElementById('drawerCommentForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('drawerCommentInput');
+      const txt = input.value.trim();
+      if (!txt) return;
+      c.comments.push({ author: 'Ananya Menon', time: 'Just now', text: txt });
+      state.activity.unshift({ icon: 'messageSquare', text: `<strong>Ananya Menon</strong> commented on <strong>${esc(c.id)}</strong>`, time: 'Just now' });
+      persist();
+      openCaseDrawer(c.id);
+      showToast(`Update added to ${c.id}`);
+    });
+  }
+
+  function updateCaseField(caseId, patch) {
+    const c = state.cases.find((item) => item.id === caseId);
+    if (!c) return;
+    Object.assign(c, patch, { updatedAt: new Date().toISOString() });
+    persist();
+    renderRoute(ui.route);
+    openCaseDrawer(caseId);
+    showToast(`Updated ${caseId}`);
+  }
+
+  function closeCaseDrawer() {
+    drawerBackdrop.hidden = true;
+    caseDrawer.hidden = true;
+    ui.activeCaseId = null;
+  }
+
+  /* Modals */
+  function openModal(html) {
+    modalDialog.innerHTML = html;
+    modalBackdrop.hidden = false;
+  }
+
+  function closeModal() {
+    modalBackdrop.hidden = true;
+    modalDialog.innerHTML = '';
+  }
+
+  function openNewCaseModal() {
+    openModal(`
+      <div class="modal-head">
+        <h2 id="modalTitle">Create New Case</h2>
+        <button class="icon-btn" data-close-modal aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <form id="newCaseForm">
+        <div class="modal-body form-grid">
+          <div class="form-field full">
+            <label class="form-label" for="ncTitle">Case Title *</label>
+            <input id="ncTitle" class="input" type="text" placeholder="e.g., Webhook signature mismatch on EU tenant" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="ncRequester">Requester / Organization *</label>
+            <input id="ncRequester" class="input" type="text" placeholder="e.g., Northstar Logistics" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="ncCategory">Category</label>
+            <select id="ncCategory" class="select">
+              <option>Security & Access</option>
+              <option>API & Integrations</option>
+              <option>Billing & Accounts</option>
+              <option>Performance</option>
+              <option>Reporting</option>
+              <option>Onboarding</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="ncPriority">Priority</label>
+            <select id="ncPriority" class="select">
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="ncAssignee">Assign To</label>
+            <select id="ncAssignee" class="select">
+              ${window.RSVData.TEAM.map((m) => `<option value="${m.id}">${esc(m.name)} (${esc(m.specialty)})</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-field full">
+            <label class="form-label" for="ncDesc">Description</label>
+            <textarea id="ncDesc" class="textarea" placeholder="Describe impact, reproduction steps, or urgency context..."></textarea>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Case</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('ncTitle').focus();
+    document.getElementById('newCaseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const prio = document.getElementById('ncPriority').value;
+      const slaMap = { urgent: `${state.settings.slaUrgent}h 00m`, high: `${state.settings.slaHigh}h 00m`, medium: `${state.settings.slaMedium}h 00m`, low: `${state.settings.slaLow}h 00m` };
+      const id = `RSV-${state.nextCaseNum++}`;
+      const newCase = {
+        id,
+        title: document.getElementById('ncTitle').value.trim(),
+        requester: document.getElementById('ncRequester').value.trim(),
+        category: document.getElementById('ncCategory').value,
+        priority: prio,
+        status: 'open',
+        assigneeId: document.getElementById('ncAssignee').value,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        slaDue: slaMap[prio] || '12h 00m',
+        description: document.getElementById('ncDesc').value.trim() || 'No additional description provided.',
+        comments: []
+      };
+      state.cases.unshift(newCase);
+      state.activity.unshift({ icon: 'plus', text: `New case <strong>${id}</strong> created for <strong>${esc(newCase.requester)}</strong>`, time: 'Just now' });
+      state.notifications.unshift({ id: `n-${Date.now()}`, title: `New ${prio.toUpperCase()} Case — ${id}`, body: newCase.title, time: 'Just now', unread: true, caseId: id });
+      persist();
+      closeModal();
+      if (ui.route === 'home') navigate('cases');
+      else renderRoute(ui.route);
+      showToast(`Case ${id} created`);
+    });
+  }
+
+  function openKbModal(kbId) {
+    const a = state.kb.find((x) => x.id === kbId);
+    if (!a) return;
+    const voted = state.votedKb.includes(a.id);
+    openModal(`
+      <div class="modal-head">
+        <div>
+          <span class="tag" style="margin-bottom:6px">${esc(a.category)}</span>
+          <h2 id="modalTitle">${esc(a.title)}</h2>
+        </div>
+        <button class="icon-btn" data-close-modal aria-label="Close playbook">${icon('x', 18)}</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <p style="color:var(--slate-600);font-size:14px;line-height:1.6">${esc(a.summary)}</p>
+        <div style="background:var(--ice-50);border:1px solid var(--ice-200);border-radius:12px;padding:16px">
+          <h3 style="font-size:13.5px;margin-bottom:10px">Resolution Checklist</h3>
+          <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;color:var(--slate-700);font-size:13.5px">
+            ${a.steps.map((st) => `<li>${esc(st)}</li>`).join('')}
+          </ol>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--slate-500)">
+          <span>${esc(a.readTime)} · Updated ${esc(a.updated)}</span>
+          <span>${a.views.toLocaleString()} views</span>
+        </div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between">
+        <button class="btn ${voted ? 'btn-sky' : 'btn-outline'} btn-sm" id="kbVoteBtn">
+          <span class="btn-icon">${icon('thumbsUp', 15)}</span>
+          <span>${voted ? 'Helpful' : 'Mark Helpful'} (${a.votes})</span>
+        </button>
+        <button class="btn btn-primary btn-sm" data-close-modal>Done Reading</button>
+      </div>
+    `);
+
+    document.getElementById('kbVoteBtn').addEventListener('click', () => {
+      const idx = state.votedKb.indexOf(a.id);
+      if (idx === -1) {
+        state.votedKb.push(a.id);
+        a.votes += 1;
+      } else {
+        state.votedKb.splice(idx, 1);
+        a.votes -= 1;
+      }
+      persist();
+      renderRoute(ui.route);
+      openKbModal(a.id);
+    });
+  }
+
+  function openNewKbModal() {
+    openModal(`
+      <div class="modal-head">
+        <h2 id="modalTitle">Add Resolution Playbook</h2>
+        <button class="icon-btn" data-close-modal aria-label="Close modal">${icon('x', 18)}</button>
+      </div>
+      <form id="newKbForm">
+        <div class="modal-body form-grid">
+          <div class="form-field full">
+            <label class="form-label" for="nkbTitle">Playbook Title *</label>
+            <input id="nkbTitle" class="input" type="text" placeholder="e.g., Resolving API Rate Limit Spikes" required />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="nkbCat">Category</label>
+            <select id="nkbCat" class="select">
+              <option>Operations</option>
+              <option>Security & Access</option>
+              <option>API & Integrations</option>
+              <option>Billing & Accounts</option>
+              <option>Performance</option>
+              <option>Reporting</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="nkbTime">Read Time</label>
+            <input id="nkbTime" class="input" type="text" value="4 min read" />
+          </div>
+          <div class="form-field full">
+            <label class="form-label" for="nkbSummary">Summary *</label>
+            <textarea id="nkbSummary" class="textarea" placeholder="Brief overview of when to use this playbook..." required></textarea>
+          </div>
+          <div class="form-field full">
+            <label class="form-label" for="nkbSteps">Checklist Steps (one per line)</label>
+            <textarea id="nkbSteps" class="textarea" placeholder="Check service logs&#10;Verify API keys&#10;Confirm resolution with requester"></textarea>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal>Cancel</button>
+          <button type="submit" class="btn btn-primary">Publish Playbook</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('newKbForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawSteps = document.getElementById('nkbSteps').value.split('\n').map((s) => s.trim()).filter(Boolean);
+      state.kb.unshift({
+        id: `kb-${Date.now()}`,
+        title: document.getElementById('nkbTitle').value.trim(),
+        category: document.getElementById('nkbCat').value,
+        readTime: document.getElementById('nkbTime').value.trim() || '4 min read',
+        views: 1,
+        votes: 1,
+        updated: 'Just now',
+        summary: document.getElementById('nkbSummary').value.trim(),
+        steps: rawSteps.length ? rawSteps : ['Review case details and verify scope.', 'Apply standard remediation steps.', 'Confirm resolution and log summary.']
+      });
+      persist();
+      closeModal();
+      renderRoute('knowledge');
+      showToast('Playbook published');
+    });
+  }
+
+  /* Command Palette */
+  function openCommandPalette() {
+    commandBackdrop.hidden = false;
+    commandInput.value = '';
+    renderCommandResults('');
+    setTimeout(() => commandInput.focus(), 20);
+  }
+
+  function closeCommandPalette() {
+    commandBackdrop.hidden = true;
+  }
+
+  function renderCommandResults(query) {
+    const q = query.trim().toLowerCase();
+    const actions = [
+      { label: 'Create New Case', sub: 'Action', ic: 'plus', run: () => openNewCaseModal() },
+      { label: 'Go to Dashboard', sub: 'View', ic: 'layoutDashboard', run: () => navigate('dashboard') },
+      { label: 'Go to Cases Queue', sub: 'View', ic: 'inbox', run: () => navigate('cases') },
+      { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
+      { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
+      { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },
+      { label: 'View Brand Landing Site', sub: 'View', ic: 'globe', run: () => navigate('home') },
+      { label: 'Open Workspace Settings', sub: 'View', ic: 'settings', run: () => navigate('settings') }
+    ].filter((a) => !q || a.label.toLowerCase().includes(q));
+
+    const matchedCases = state.cases
+      .filter((c) => !q || `${c.id} ${c.title} ${c.requester}`.toLowerCase().includes(q))
+      .slice(0, q ? 6 : 4);
+
+    const matchedKb = state.kb
+      .filter((a) => !q || `${a.title} ${a.category}`.toLowerCase().includes(q))
+      .slice(0, 3);
+
+    const items = [];
+    if (actions.length) {
+      items.push(`<div class="cmd-group">Quick Navigation & Actions</div>`);
+      actions.forEach((a, i) => {
+        items.push(`<button class="cmd-item" data-cmd-type="action" data-cmd-idx="${i}">${icon(a.ic, 16)}<span>${esc(a.label)}</span><span class="cmd-item-sub">${esc(a.sub)}</span></button>`);
+      });
+    }
+    if (matchedCases.length) {
+      items.push(`<div class="cmd-group">Cases</div>`);
+      matchedCases.forEach((c) => {
+        items.push(`<button class="cmd-item" data-cmd-type="case" data-cmd-id="${esc(c.id)}">${icon('inbox', 16)}<span><strong style="color:var(--sky-700)">${esc(c.id)}</strong> · ${esc(c.title)}</span><span class="cmd-item-sub">${esc(c.status)}</span></button>`);
+      });
+    }
+    if (matchedKb.length) {
+      items.push(`<div class="cmd-group">Playbooks</div>`);
+      matchedKb.forEach((a) => {
+        items.push(`<button class="cmd-item" data-cmd-type="kb" data-cmd-id="${esc(a.id)}">${icon('bookOpen', 16)}<span>${esc(a.title)}</span><span class="cmd-item-sub">${esc(a.category)}</span></button>`);
+      });
+    }
+
+    commandResults.innerHTML = items.length ? items.join('') : `<div style="padding:24px;text-align:center;color:var(--slate-400);font-size:13px">No results for "${esc(query)}"</div>`;
+    commandResults.querySelectorAll('[data-cmd-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        closeCommandPalette();
+        if (btn.dataset.cmdType === 'action') actions[Number(btn.dataset.cmdIdx)].run();
+        else if (btn.dataset.cmdType === 'case') openCaseDrawer(btn.dataset.cmdId);
+        else if (btn.dataset.cmdType === 'kb') openKbModal(btn.dataset.cmdId);
+      });
+    });
+  }
+
+  /* Exports */
+  function downloadFile(name, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportCsv() {
+    const header = ['ID', 'Title', 'Requester', 'Category', 'Priority', 'Status', 'Assignee', 'SLA'];
+    const rows = state.cases.map((c) => {
+      const m = window.RSVData.getMember(c.assigneeId);
+      return [c.id, c.title, c.requester, c.category, c.priority, c.status, m.name, c.slaDue]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(',');
+    });
+    downloadFile('resolvea-cases.csv', [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+    showToast('Exported resolvea-cases.csv');
+  }
+
+  function exportJson() {
+    downloadFile('resolvea-workspace.json', JSON.stringify(state, null, 2), 'application/json');
+    showToast('Exported resolvea-workspace.json');
+  }
+
+  /* Sidebar Controls */
+  function openMobileSidebar() {
+    sidebar.classList.add('open');
+    sidebarBackdrop.classList.add('open');
+  }
+
+  function closeMobileSidebar() {
+    sidebar.classList.remove('open');
+    sidebarBackdrop.classList.remove('open');
+  }
+
+  /* Global Delegated Clicks */
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+
+    // Smooth scroll within the landing page
+    const scrollTarget = target.closest('[data-scroll-to]');
+    if (scrollTarget) {
+      e.preventDefault();
+      const mobMenu = document.getElementById('landingMobileMenu');
+      const mobBtn = document.getElementById('landingMenuBtn');
+      if (mobMenu) mobMenu.hidden = true;
+      if (mobBtn) mobBtn.setAttribute('aria-expanded', 'false');
+      const el = document.getElementById(scrollTarget.dataset.scrollTo);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    const landingTab = target.closest('[data-landing-tab]');
+    if (landingTab) {
+      ui.landingTab = landingTab.dataset.landingTab;
+      renderRoute('home');
+      return;
+    }
+
+    const footerToast = target.closest('[data-footer-toast]');
+    if (footerToast) {
+      showToast(footerToast.dataset.footerToast);
+      return;
+    }
+
+    // Close notification popover if clicking outside
+    if (!notifPopover.hidden && !target.closest('.notif-wrapper')) {
+      notifPopover.hidden = true;
+      notifBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    const notifItem = target.closest('[data-notif-id]');
+    if (notifItem) {
+      const n = state.notifications.find((x) => x.id === notifItem.dataset.notifId);
+      if (n) n.unread = false;
+      persist();
+      notifPopover.hidden = true;
+      if (notifItem.dataset.notifCase) openCaseDrawer(notifItem.dataset.notifCase);
+      return;
+    }
+
+    const dashRange = target.closest('[data-dash-range]');
+    if (dashRange) { ui.dashRange = dashRange.dataset.dashRange; renderRoute('dashboard'); return; }
+
+    const anRange = target.closest('[data-analytics-range]');
+    if (anRange) { ui.analyticsRange = anRange.dataset.analyticsRange; renderRoute('analytics'); return; }
+
+    const caseView = target.closest('[data-case-view]');
+    if (caseView) { ui.caseView = caseView.dataset.caseView; renderRoute('cases'); return; }
+
+    const kbCat = target.closest('[data-kb-cat]');
+    if (kbCat) { ui.kbCategory = kbCat.dataset.kbCat; renderRoute('knowledge'); return; }
+
+    const memberBtn = target.closest('[data-filter-member]');
+    if (memberBtn) {
+      ui.caseAssignee = memberBtn.dataset.filterMember;
+      ui.caseStatus = 'all';
+      ui.casePriority = 'all';
+      navigate('cases');
+      return;
+    }
+
+    const themeBtn = target.closest('[data-theme-pick]');
+    if (themeBtn) {
+      state.settings.theme = themeBtn.dataset.themePick;
+      applyTheme(state.settings.theme);
+      persist();
+      renderRoute('settings');
+      showToast('Theme palette updated');
+      return;
+    }
+
+    const openCaseEl = target.closest('[data-open-case]');
+    if (openCaseEl) { openCaseDrawer(openCaseEl.dataset.openCase); return; }
+
+    const openKbEl = target.closest('[data-open-kb]');
+    if (openKbEl) { openKbModal(openKbEl.dataset.openKb); return; }
+
+    if (target.closest('[data-close-drawer]')) { closeCaseDrawer(); return; }
+    if (target.closest('[data-close-modal]')) { closeModal(); return; }
+
+    const quickResolve = target.closest('[data-quick-resolve]');
+    if (quickResolve) {
+      const id = quickResolve.dataset.quickResolve;
+      state.activity.unshift({ icon: 'checkCircle', text: `<strong>Ananya Menon</strong> resolved case <strong>${esc(id)}</strong>`, time: 'Just now' });
+      updateCaseField(id, { status: 'resolved', slaDue: 'Met' });
+      return;
+    }
+
+    const reopenBtn = target.closest('[data-reopen-case]');
+    if (reopenBtn) {
+      updateCaseField(reopenBtn.dataset.reopenCase, { status: 'open', slaDue: '6h 00m' });
+      return;
+    }
+
+    const delBtn = target.closest('[data-delete-case]');
+    if (delBtn) {
+      const id = delBtn.dataset.deleteCase;
+      const idx = state.cases.findIndex((c) => c.id === id);
+      if (idx !== -1) {
+        const [removed] = state.cases.splice(idx, 1);
+        ui.lastDeleted = { item: removed, idx };
+        persist();
+        closeCaseDrawer();
+        renderRoute(ui.route);
+        showToast(`Deleted ${id}`, 'Undo', () => {
+          if (ui.lastDeleted) {
+            state.cases.splice(ui.lastDeleted.idx, 0, ui.lastDeleted.item);
+            ui.lastDeleted = null;
+            persist();
+            renderRoute(ui.route);
+            showToast('Case restored');
+          }
+        });
+      }
+      return;
+    }
+
+    const actionEl = target.closest('[data-action]');
+    if (actionEl) {
+      const act = actionEl.dataset.action;
+      if (act === 'new-case') openNewCaseModal();
+      else if (act === 'new-kb') openNewKbModal();
+      else if (act === 'export-csv') exportCsv();
+      else if (act === 'export-json') exportJson();
+      else if (act === 'clear-filters') {
+        ui.caseQuery = '';
+        ui.caseStatus = 'all';
+        ui.casePriority = 'all';
+        ui.caseAssignee = 'all';
+        renderRoute('cases');
+      } else if (act === 'reset-data') {
+        state = window.RSVData.defaultState();
+        persist();
+        applyTheme(state.settings.theme);
+        renderRoute('settings');
+        showToast('Demo workspace restored');
+      }
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const toggle = e.target.closest('[data-setting-toggle]');
+    if (toggle) {
+      state.settings[toggle.dataset.settingToggle] = toggle.checked;
+      persist();
+      showToast('Preference updated');
+    }
+  });
+
+  /* Shell Static Listeners */
+  document.getElementById('mobileMenuBtn').innerHTML = icon('menu', 20);
+  document.getElementById('sidebarCloseBtn').innerHTML = icon('x', 19);
+  document.getElementById('mobileMenuBtn').addEventListener('click', openMobileSidebar);
+  document.getElementById('sidebarCloseBtn').addEventListener('click', closeMobileSidebar);
+  sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+
+  document.getElementById('collapseSidebarBtn').addEventListener('click', () => {
+    appShell.classList.toggle('sidebar-collapsed');
+  });
+
+  document.getElementById('sidebarNewCaseBtn').addEventListener('click', openNewCaseModal);
+  document.getElementById('topbarNewCaseBtn').addEventListener('click', openNewCaseModal);
+  document.getElementById('mobileQuickCreateBtn').addEventListener('click', openNewCaseModal);
+
+  document.getElementById('commandSearchBtn').addEventListener('click', openCommandPalette);
+  document.getElementById('commandCloseBtn').addEventListener('click', closeCommandPalette);
+  commandInput.addEventListener('input', (e) => renderCommandResults(e.target.value));
+  commandBackdrop.addEventListener('click', (e) => { if (e.target === commandBackdrop) closeCommandPalette(); });
+
+  drawerBackdrop.addEventListener('click', closeCaseDrawer);
+  modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) closeModal(); });
+
+  notifBtn.addEventListener('click', () => {
+    const next = !notifPopover.hidden;
+    notifPopover.hidden = next;
+    notifBtn.setAttribute('aria-expanded', String(!next));
+  });
+
+  document.getElementById('markAllReadBtn').addEventListener('click', () => {
+    state.notifications.forEach((n) => (n.unread = false));
+    persist();
+    showToast('All notifications marked read');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (commandBackdrop.hidden) openCommandPalette();
+      else closeCommandPalette();
+    }
+    if (e.key === 'Escape') {
+      closeCommandPalette();
+      closeModal();
+      closeCaseDrawer();
+      closeMobileSidebar();
+      notifPopover.hidden = true;
+    }
+  });
+
+  function bindLandingControls() {
+    const menuBtn = document.getElementById('landingMenuBtn');
+    const mobileMenu = document.getElementById('landingMobileMenu');
+    if (menuBtn && mobileMenu) {
+      menuBtn.addEventListener('click', () => {
+        const nextOpen = mobileMenu.hidden;
+        mobileMenu.hidden = !nextOpen;
+        menuBtn.setAttribute('aria-expanded', String(nextOpen));
+      });
+    }
+
+    const nlForm = document.getElementById('newsletterForm');
+    if (nlForm) {
+      nlForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const emailInput = document.getElementById('newsletterEmail');
+        const email = emailInput ? emailInput.value.trim() : '';
+        if (!email) return;
+        showToast(`Subscribed ${email} to RESOLVEA updates`);
+        nlForm.reset();
+      });
+    }
+  }
+
+  window.addEventListener('scroll', () => {
+    const nav = document.getElementById('landingNav');
+    if (nav) nav.classList.toggle('scrolled', window.scrollY > 12);
+  }, { passive: true });
+
+  window.addEventListener('hashchange', () => {
+    const next = parseHash();
+    renderRoute(next);
+    if (next === 'home') window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+
+  /* Initial Boot */
+  window.RSVIcons.hydrate(document);
+  applyTheme(state.settings.theme);
+  updateShellBadges();
+  renderRoute(parseHash());
+})();

@@ -1,0 +1,1411 @@
+/* ==========================================================================
+   RESOLVEA — View Renderers (Dashboard, Cases, Analytics, Team, KB, Settings, Home)
+   ========================================================================== */
+window.RSVViews = (function () {
+  const esc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const icon = (name, size) => window.RSVIcons.get(name, size);
+
+  const STATUS_LABELS = {
+    open: 'Open',
+    'in-progress': 'In Progress',
+    pending: 'Pending',
+    resolved: 'Resolved'
+  };
+
+  const PRIO_LABELS = {
+    urgent: 'Urgent',
+    high: 'High',
+    medium: 'Medium',
+    low: 'Low'
+  };
+
+  function statusBadge(status) {
+    return `<span class="badge status-${esc(status)}">${esc(STATUS_LABELS[status] || status)}</span>`;
+  }
+
+  function prioBadge(prio) {
+    return `<span class="badge prio-${esc(prio)} badge-no-dot">${esc(PRIO_LABELS[prio] || prio)}</span>`;
+  }
+
+  function getCategoryCounts(cases) {
+    const map = {};
+    cases.forEach((c) => {
+      map[c.category] = (map[c.category] || 0) + 1;
+    });
+    const palette = ['#0A192F', '#0EA5E9', '#38BDF8', '#1D4ED8', '#7DD3FC', '#0F766E'];
+    return Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, value], i) => ({ label, value, color: palette[i % palette.length] }));
+  }
+
+  function getSlaRate(cases) {
+    const total = cases.length || 1;
+    const resolved = cases.filter((c) => c.status === 'resolved').length;
+    const urgentOpen = cases.filter((c) => c.priority === 'urgent' && c.status !== 'resolved').length;
+    const val = Math.min(99.2, Math.max(88.5, 95.8 + (resolved / total) * 2.1 - urgentOpen * 0.4));
+    return val.toFixed(1);
+  }
+
+  /* ----------------------------------------------------------------------
+     1. DASHBOARD VIEW
+     ---------------------------------------------------------------------- */
+  function dashboard(state, ui) {
+    const openCount = state.cases.filter((c) => c.status !== 'resolved').length;
+    const resolvedCount = state.cases.filter((c) => c.status === 'resolved').length;
+    const urgentCount = state.cases.filter((c) => c.priority === 'urgent' && c.status !== 'resolved').length;
+    const slaRate = getSlaRate(state.cases);
+    const series = window.RSVData.getTrendSeries(ui.dashRange);
+    const catItems = getCategoryCounts(state.cases);
+    const recent = state.cases.slice(0, 6);
+
+    return `
+      <section class="page-enter">
+        <div class="hero-banner">
+          <div class="hero-content">
+            <div class="hero-eyebrow">
+              <span class="sla-dot"></span>
+              <span>RESOLVEA Command Center · Live Operations</span>
+            </div>
+            <h1>Good afternoon, Ananya. Let’s keep every resolution on track.</h1>
+            <p>You have <strong>${openCount} active cases</strong> across your queues${urgentCount ? ` — including <strong>${urgentCount} urgent</strong> item requiring attention` : ''}. Overall SLA compliance stands at <strong>${slaRate}%</strong>.</p>
+          </div>
+          <div class="hero-actions">
+            <button class="btn btn-sky" data-action="new-case">
+              <span class="btn-icon">${icon('plus', 17)}</span>
+              <span>Create Case</span>
+            </button>
+            <a href="#cases" class="btn btn-outline-light">
+              <span>Manage Queue</span>
+              <span class="btn-icon">${icon('arrowRight', 16)}</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <article class="card kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Active Cases</span>
+              <span class="kpi-icon navy">${icon('inbox')}</span>
+            </div>
+            <div class="kpi-value">${openCount}</div>
+            <div class="kpi-meta">
+              <span class="trend-pill trend-info">${urgentCount} Urgent</span>
+              <span>Across 4 priority queues</span>
+            </div>
+          </article>
+
+          <article class="card kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Resolved Cases</span>
+              <span class="kpi-icon">${icon('checkCircle')}</span>
+            </div>
+            <div class="kpi-value">${resolvedCount}</div>
+            <div class="kpi-meta">
+              <span class="trend-pill trend-up">+14.2%</span>
+              <span>vs previous period</span>
+            </div>
+          </article>
+
+          <article class="card kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Avg. Resolution Time</span>
+              <span class="kpi-icon">${icon('clock')}</span>
+            </div>
+            <div class="kpi-value">${series.avgHours}h</div>
+            <div class="kpi-meta">
+              <span class="trend-pill trend-up">-18m faster</span>
+              <span>Target: under 4.0h</span>
+            </div>
+          </article>
+
+          <article class="card kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">SLA Compliance</span>
+              <span class="kpi-icon navy">${icon('shieldCheck')}</span>
+            </div>
+            <div class="kpi-value">${slaRate}%</div>
+            <div class="kpi-meta">
+              <span class="trend-pill trend-up">+1.8%</span>
+              <span>Healthy threshold ≥ 94%</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="dashboard-grid-charts">
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Resolution Volume Trend</h2>
+                <p class="card-subtitle">Incoming vs. resolved cases across operational queues</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Dashboard chart range">
+                ${['7d', '30d', '90d'].map((r) => `<button data-dash-range="${r}" class="${ui.dashRange === r ? 'active' : ''}">${r.toUpperCase()}</button>`).join('')}
+              </div>
+            </div>
+            <div class="chart-container" data-chart-box>
+              ${window.RSVCharts.areaChart(series.labels, series.opened, series.resolved, 'dashTrend')}
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#0EA5E9"></span>Resolved Cases</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#0A192F"></span>Opened Cases</span>
+            </div>
+          </article>
+
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Cases by Category</h2>
+                <p class="card-subtitle">Distribution across ${state.cases.length} tracked records</p>
+              </div>
+            </div>
+            <div data-chart-box>
+              ${window.RSVCharts.donutChart(catItems, state.cases.length, 'Total Cases')}
+            </div>
+          </article>
+        </div>
+
+        <div class="dashboard-grid-bottom">
+          <article class="card">
+            <div class="card-header" style="padding: 20px 22px 0;">
+              <div>
+                <h2 class="card-title">Recent Cases</h2>
+                <p class="card-subtitle">Click any row to open full timeline & resolution controls</p>
+              </div>
+              <a href="#cases" class="btn btn-outline btn-sm">View All Cases</a>
+            </div>
+            <div class="table-wrap" style="margin-top: 10px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Case Summary</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Assignee</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${recent.map((c) => {
+                    const m = window.RSVData.getMember(c.assigneeId);
+                    return `
+                      <tr data-open-case="${esc(c.id)}">
+                        <td><span class="case-id">${esc(c.id)}</span></td>
+                        <td class="case-title-cell">
+                          <div>${esc(c.title)}</div>
+                          <div class="case-meta-sub">${esc(c.requester)} · ${esc(c.category)}</div>
+                        </td>
+                        <td>${prioBadge(c.priority)}</td>
+                        <td>${statusBadge(c.status)}</td>
+                        <td>
+                          <span class="assignee-cell">
+                            <span class="avatar avatar-sm ${esc(m.avatarClass)}">${esc(m.initials)}</span>
+                            <span>${esc(m.name.split(' ')[0])}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Live Activity Feed</h2>
+                <p class="card-subtitle">Latest team resolutions & updates</p>
+              </div>
+            </div>
+            <div class="activity-list">
+              ${state.activity.slice(0, 6).map((a) => `
+                <div class="activity-item">
+                  <span class="activity-icon">${icon(a.icon, 15)}</span>
+                  <div>
+                    <div class="activity-text">${a.text}</div>
+                    <div class="activity-time">${esc(a.time)}</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </article>
+        </div>
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     2. CASES WORKSPACE (Table + Kanban)
+     ---------------------------------------------------------------------- */
+  function cases(state, ui) {
+    const q = (ui.caseQuery || '').trim().toLowerCase();
+    const filtered = state.cases.filter((c) => {
+      if (ui.caseStatus !== 'all' && c.status !== ui.caseStatus) return false;
+      if (ui.casePriority !== 'all' && c.priority !== ui.casePriority) return false;
+      if (ui.caseAssignee !== 'all' && c.assigneeId !== ui.caseAssignee) return false;
+      if (q) {
+        const hay = `${c.id} ${c.title} ${c.requester} ${c.category}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const boardCols = ['open', 'in-progress', 'pending', 'resolved'];
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Cases & Resolution Queue</h1>
+            <p>Track, triage, and resolve ${state.cases.length} cases across table and board workflows.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented" role="group" aria-label="Cases layout">
+              <button data-case-view="table" class="${ui.caseView === 'table' ? 'active' : ''}">${icon('table', 15)}<span>Table</span></button>
+              <button data-case-view="board" class="${ui.caseView === 'board' ? 'active' : ''}">${icon('columns', 15)}<span>Board</span></button>
+            </div>
+            <button class="btn btn-outline" data-action="export-csv">
+              <span class="btn-icon">${icon('download', 16)}</span>
+              <span>Export CSV</span>
+            </button>
+            <button class="btn btn-primary" data-action="new-case">
+              <span class="btn-icon">${icon('plus', 16)}</span>
+              <span>New Case</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card toolbar">
+          <div class="toolbar-search">
+            ${icon('search', 16)}
+            <input id="caseSearchInput" class="input" type="search" placeholder="Search by ID, title, requester, or category..." value="${esc(ui.caseQuery)}" />
+          </div>
+          <select id="filterStatus" class="select" aria-label="Filter by status">
+            <option value="all" ${ui.caseStatus === 'all' ? 'selected' : ''}>All Statuses</option>
+            <option value="open" ${ui.caseStatus === 'open' ? 'selected' : ''}>Open</option>
+            <option value="in-progress" ${ui.caseStatus === 'in-progress' ? 'selected' : ''}>In Progress</option>
+            <option value="pending" ${ui.caseStatus === 'pending' ? 'selected' : ''}>Pending</option>
+            <option value="resolved" ${ui.caseStatus === 'resolved' ? 'selected' : ''}>Resolved</option>
+          </select>
+          <select id="filterPriority" class="select" aria-label="Filter by priority">
+            <option value="all" ${ui.casePriority === 'all' ? 'selected' : ''}>All Priorities</option>
+            <option value="urgent" ${ui.casePriority === 'urgent' ? 'selected' : ''}>Urgent</option>
+            <option value="high" ${ui.casePriority === 'high' ? 'selected' : ''}>High</option>
+            <option value="medium" ${ui.casePriority === 'medium' ? 'selected' : ''}>Medium</option>
+            <option value="low" ${ui.casePriority === 'low' ? 'selected' : ''}>Low</option>
+          </select>
+          <select id="filterAssignee" class="select" aria-label="Filter by assignee">
+            <option value="all" ${ui.caseAssignee === 'all' ? 'selected' : ''}>All Assignees</option>
+            ${window.RSVData.TEAM.map((m) => `<option value="${m.id}" ${ui.caseAssignee === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+          </select>
+          ${(ui.caseQuery || ui.caseStatus !== 'all' || ui.casePriority !== 'all' || ui.caseAssignee !== 'all')
+            ? `<button class="btn btn-ghost btn-sm" data-action="clear-filters">Reset</button>` : ''}
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="card empty-state">
+            <div class="empty-icon">${icon('search', 24)}</div>
+            <h3>No matching cases found</h3>
+            <p>Try adjusting your search or filter selections, or create a brand new resolution case.</p>
+            <button class="btn btn-outline" data-action="clear-filters">Clear Filters</button>
+          </div>
+        ` : ui.caseView === 'table' ? `
+          <div class="card">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Case ID</th>
+                    <th>Title & Requester</th>
+                    <th>Category</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>SLA Window</th>
+                    <th>Assignee</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filtered.map((c) => {
+                    const m = window.RSVData.getMember(c.assigneeId);
+                    return `
+                      <tr data-open-case="${esc(c.id)}">
+                        <td><span class="case-id">${esc(c.id)}</span></td>
+                        <td class="case-title-cell">
+                          <div>${esc(c.title)}</div>
+                          <div class="case-meta-sub">${esc(c.requester)}</div>
+                        </td>
+                        <td><span class="tag">${esc(c.category)}</span></td>
+                        <td>${prioBadge(c.priority)}</td>
+                        <td>${statusBadge(c.status)}</td>
+                        <td class="tabular" style="font-weight:600;color:${c.status === 'resolved' ? '#0f766e' : c.priority === 'urgent' ? '#be123c' : '#3d546f'}">${esc(c.slaDue)}</td>
+                        <td>
+                          <span class="assignee-cell">
+                            <span class="avatar avatar-sm ${esc(m.avatarClass)}">${esc(m.initials)}</span>
+                            <span>${esc(m.name)}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ` : `
+          <div class="kanban-board">
+            ${boardCols.map((col) => {
+              const items = filtered.filter((c) => c.status === col);
+              return `
+                <div class="kanban-col">
+                  <div class="kanban-col-head">
+                    <div class="kanban-col-title">${statusBadge(col)}</div>
+                    <span class="kanban-count">${items.length}</span>
+                  </div>
+                  ${items.map((c) => {
+                    const m = window.RSVData.getMember(c.assigneeId);
+                    return `
+                      <article class="kanban-card" data-open-case="${esc(c.id)}">
+                        <div class="kanban-card-top">
+                          <span class="case-id">${esc(c.id)}</span>
+                          ${prioBadge(c.priority)}
+                        </div>
+                        <div class="kanban-card-title">${esc(c.title)}</div>
+                        <div class="case-meta-sub">${esc(c.requester)} · ${esc(c.category)}</div>
+                        <div class="kanban-card-foot">
+                          <span class="assignee-cell">
+                            <span class="avatar avatar-sm ${esc(m.avatarClass)}">${esc(m.initials)}</span>
+                            <span style="font-size:12px;color:var(--slate-600);font-weight:600">${esc(m.name.split(' ')[0])}</span>
+                          </span>
+                          <span style="font-size:11.5px;font-weight:600;color:var(--slate-500)">${esc(c.slaDue)}</span>
+                        </div>
+                      </article>
+                    `;
+                  }).join('')}
+                  ${items.length === 0 ? `<div style="text-align:center;padding:24px 10px;font-size:12.5px;color:var(--slate-400)">No cases here</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     3. ANALYTICS VIEW
+     ---------------------------------------------------------------------- */
+  function analytics(state, ui) {
+    const series = window.RSVData.getTrendSeries(ui.analyticsRange);
+    const totalResolved = series.resolved.reduce((a, b) => a + b, 0);
+    const totalOpened = series.opened.reduce((a, b) => a + b, 0);
+    const latestSla = series.sla[series.sla.length - 1];
+
+    const prioCounts = ['urgent', 'high', 'medium', 'low'].map((p, idx) => ({
+      label: PRIO_LABELS[p],
+      value: state.cases.filter((c) => c.priority === p).length,
+      color: ['#0A192F', '#0284C7', '#38BDF8', '#93C5FD'][idx]
+    }));
+
+    // Team throughput derived from real cases + baseline
+    const teamBars = window.RSVData.TEAM.map((m, idx) => {
+      const assigned = state.cases.filter((c) => c.assigneeId === m.id).length;
+      const base = [24, 21, 18, 19, 15, 22][idx] + assigned * 3;
+      return { name: m.name, count: base };
+    }).sort((a, b) => b.count - a.count);
+    const maxTeam = Math.max(...teamBars.map((t) => t.count), 1);
+
+    // Heatmap matrix (7 days x 8 blocks)
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const hours = ['6a', '8a', '10a', '12p', '2p', '4p', '6p', '8p'];
+    const heatMatrix = [
+      [1, 3, 5, 4, 5, 4, 2, 1],
+      [2, 4, 5, 5, 4, 3, 2, 1],
+      [1, 3, 4, 5, 5, 4, 3, 1],
+      [2, 4, 5, 4, 5, 5, 3, 2],
+      [1, 3, 4, 4, 3, 2, 1, 1],
+      [0, 1, 2, 2, 1, 1, 0, 0],
+      [0, 1, 1, 1, 2, 1, 0, 0]
+    ];
+    const heatColors = ['#F0F9FF', '#E0F2FE', '#BAE6FD', '#7DD3FC', '#38BDF8', '#0A192F'];
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Operations Analytics</h1>
+            <p>Actionable resolution velocity, SLA attainment, and intake capacity metrics.</p>
+          </div>
+          <div class="header-actions">
+            <div class="segmented" role="group" aria-label="Analytics range">
+              <button data-analytics-range="7d" class="${ui.analyticsRange === '7d' ? 'active' : ''}">7 Days</button>
+              <button data-analytics-range="30d" class="${ui.analyticsRange === '30d' ? 'active' : ''}">30 Days</button>
+              <button data-analytics-range="90d" class="${ui.analyticsRange === '90d' ? 'active' : ''}">Quarter</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <article class="card kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Cases Opened</span><span class="kpi-icon">${icon('inbox')}</span></div>
+            <div class="kpi-value">${totalOpened}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-info">${ui.analyticsRange.toUpperCase()}</span><span>Total intake volume</span></div>
+          </article>
+          <article class="card kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Cases Resolved</span><span class="kpi-icon navy">${icon('checkCircle')}</span></div>
+            <div class="kpi-value">${totalResolved}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-up">${Math.round((totalResolved / Math.max(totalOpened, 1)) * 100)}% ratio</span><span>Resolution closure rate</span></div>
+          </article>
+          <article class="card kpi-card">
+            <div class="kpi-top"><span class="kpi-label">SLA Attainment</span><span class="kpi-icon">${icon('shieldCheck')}</span></div>
+            <div class="kpi-value">${latestSla}%</div>
+            <div class="kpi-meta"><span class="trend-pill trend-up">On target</span><span>Exceeds 94% goal</span></div>
+          </article>
+          <article class="card kpi-card">
+            <div class="kpi-top"><span class="kpi-label">Avg. First Response</span><span class="kpi-icon navy">${icon('zap')}</span></div>
+            <div class="kpi-value">${series.avgHours === 2.3 ? '18m' : series.avgHours === 2.5 ? '21m' : '24m'}</div>
+            <div class="kpi-meta"><span class="trend-pill trend-up">-11% faster</span><span>Across priority queues</span></div>
+          </article>
+        </div>
+
+        <div class="analytics-grid-2">
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">SLA Compliance Trend</h2>
+                <p class="card-subtitle">Percentage of cases resolved within target SLA window</p>
+              </div>
+            </div>
+            <div class="chart-container" data-chart-box>
+              ${window.RSVCharts.slaBarChart(series.labels, series.sla)}
+            </div>
+          </article>
+
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Priority Mix</h2>
+                <p class="card-subtitle">Current workload segmentation by urgency level</p>
+              </div>
+            </div>
+            <div data-chart-box>
+              ${window.RSVCharts.donutChart(prioCounts, state.cases.length, 'Tracked')}
+            </div>
+          </article>
+        </div>
+
+        <div class="analytics-grid-2">
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Team Resolution Throughput</h2>
+                <p class="card-subtitle">Resolved cases weighted by active ownership</p>
+              </div>
+            </div>
+            <div class="bar-list">
+              ${teamBars.map((t) => `
+                <div>
+                  <div class="bar-row-head">
+                    <span class="bar-row-label">${esc(t.name)}</span>
+                    <span class="bar-row-val">${t.count} resolved</span>
+                  </div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width:${Math.round((t.count / maxTeam) * 100)}%"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </article>
+
+          <article class="card card-pad">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Peak Intake Heatmap</h2>
+                <p class="card-subtitle">Hover any slot to inspect relative volume intensity</p>
+              </div>
+            </div>
+            <div class="heatmap-grid" data-chart-box>
+              <div></div>
+              ${hours.map((h) => `<div class="hm-label">${h}</div>`).join('')}
+              ${days.map((d, r) => `
+                <div class="hm-day">${d}</div>
+                ${heatMatrix[r].map((level, c) => `
+                  <div class="hm-cell chart-pt" style="background:${heatColors[level]}" data-tip-title="${d} · ${hours[c]}" data-tip-body="${['Quiet', 'Light', 'Moderate', 'Active', 'High', 'Peak'][level]} intake volume"></div>
+                `).join('')}
+              `).join('')}
+            </div>
+            <div class="chart-legend" style="margin-top:16px">
+              <span style="font-size:11.5px;color:var(--slate-500)">Low</span>
+              ${heatColors.map((col) => `<span style="width:16px;height:10px;border-radius:3px;background:${col};display:inline-block;border:1px solid #d8e6f3"></span>`).join('')}
+              <span style="font-size:11.5px;color:var(--slate-500)">Peak</span>
+            </div>
+          </article>
+        </div>
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     4. TEAM DIRECTORY VIEW
+     ---------------------------------------------------------------------- */
+  function team(state) {
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Resolution Team</h1>
+            <p>Live availability, queue workload, and specialty ownership across ${window.RSVData.TEAM.length} specialists.</p>
+          </div>
+          <a href="#cases" class="btn btn-outline">
+            <span>View Full Queue</span>
+            <span class="btn-icon">${icon('arrowRight', 16)}</span>
+          </a>
+        </div>
+
+        <div class="team-grid">
+          ${window.RSVData.TEAM.map((m) => {
+            const assigned = state.cases.filter((c) => c.assigneeId === m.id);
+            const active = assigned.filter((c) => c.status !== 'resolved').length;
+            const resolved = assigned.filter((c) => c.status === 'resolved').length;
+            return `
+              <article class="card team-card">
+                <div class="team-head">
+                  <div class="avatar-wrap">
+                    <div class="avatar avatar-lg ${esc(m.avatarClass)}">${esc(m.initials)}</div>
+                    <span class="presence-dot presence-${m.status}" title="${esc(m.status)}"></span>
+                  </div>
+                  <div>
+                    <div class="team-name">${esc(m.name)}</div>
+                    <div class="team-role">${esc(m.role)}</div>
+                  </div>
+                </div>
+
+                <div><span class="tag">${esc(m.specialty)}</span></div>
+
+                <div class="team-stats">
+                  <div>
+                    <div class="team-stat-val">${active}</div>
+                    <div class="team-stat-lbl">Active</div>
+                  </div>
+                  <div>
+                    <div class="team-stat-val">${resolved}</div>
+                    <div class="team-stat-lbl">Resolved</div>
+                  </div>
+                  <div>
+                    <div class="team-stat-val">${m.avgHours}h</div>
+                    <div class="team-stat-lbl">Avg Time</div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="bar-row-head">
+                    <span class="bar-row-label" style="font-size:12px;color:var(--slate-500)">Queue Capacity</span>
+                    <span class="bar-row-val" style="font-size:12px">${m.capacity}%</span>
+                  </div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width:${m.capacity}%"></div>
+                  </div>
+                </div>
+
+                <button class="btn btn-outline btn-sm btn-block" data-filter-member="${esc(m.id)}">
+                  <span>View Assigned Cases</span>
+                  <span class="btn-icon">${icon('arrowRight', 15)}</span>
+                </button>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     5. KNOWLEDGE BASE VIEW
+     ---------------------------------------------------------------------- */
+  function knowledge(state, ui) {
+    const categories = ['All', ...new Set(state.kb.map((a) => a.category))];
+    const q = (ui.kbQuery || '').trim().toLowerCase();
+    const filtered = state.kb.filter((a) => {
+      if (ui.kbCategory !== 'All' && a.category !== ui.kbCategory) return false;
+      if (q && !`${a.title} ${a.summary} ${a.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    return `
+      <section class="page-enter">
+        <div class="kb-hero">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+            <div>
+              <h1>Knowledge Base & Playbooks</h1>
+              <p>Standardized resolution guides designed to shorten turnaround time and keep SLA quality consistent.</p>
+            </div>
+            <button class="btn btn-sky" data-action="new-kb">
+              <span class="btn-icon">${icon('plus', 16)}</span>
+              <span>New Playbook</span>
+            </button>
+          </div>
+          <div class="kb-search-wrap">
+            ${icon('search', 18)}
+            <input id="kbSearchInput" class="input" type="search" placeholder="Search runbooks, SSO guides, billing SOPs..." value="${esc(ui.kbQuery)}" />
+          </div>
+        </div>
+
+        <div class="chip-row">
+          ${categories.map((cat) => `<button class="chip ${ui.kbCategory === cat ? 'active' : ''}" data-kb-cat="${esc(cat)}">${esc(cat)}</button>`).join('')}
+        </div>
+
+        ${filtered.length === 0 ? `
+          <div class="card empty-state">
+            <div class="empty-icon">${icon('bookOpen', 24)}</div>
+            <h3>No playbooks found</h3>
+            <p>Try a different keyword or add a new resolution guide for your team.</p>
+          </div>
+        ` : `
+          <div class="kb-grid">
+            ${filtered.map((a) => {
+              const voted = state.votedKb.includes(a.id);
+              return `
+                <article class="card kb-card" data-open-kb="${esc(a.id)}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                    <span class="tag">${esc(a.category)}</span>
+                    <span style="font-size:11.5px;color:var(--slate-400);font-weight:600">${esc(a.readTime)}</span>
+                  </div>
+                  <h3>${esc(a.title)}</h3>
+                  <p>${esc(a.summary)}</p>
+                  <div class="kb-card-foot">
+                    <span>Updated ${esc(a.updated)}</span>
+                    <span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${voted ? 'var(--sky-600)' : 'var(--navy-900)'}">
+                      ${icon('thumbsUp', 14)} ${a.votes}
+                    </span>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     6. SETTINGS VIEW
+     ---------------------------------------------------------------------- */
+  function settings(state) {
+    const s = state.settings;
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Workspace Settings</h1>
+            <p>Configure your RESOLVEA branding, SLA response targets, alerts, and local demo data.</p>
+          </div>
+          <div class="header-actions">
+            <button class="btn btn-outline" data-action="export-json">
+              <span class="btn-icon">${icon('download', 16)}</span>
+              <span>Export JSON</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div style="display:flex;flex-direction:column;gap:18px">
+            <article class="card card-pad">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Workspace Profile</h2>
+                  <p class="card-subtitle">Core identity details saved locally in your browser</p>
+                </div>
+              </div>
+              <form id="settingsForm" class="form-grid">
+                <div class="form-field full">
+                  <label class="form-label" for="setWsName">Workspace Name</label>
+                  <input id="setWsName" class="input" type="text" value="${esc(s.workspaceName)}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="setEmail">Support Email</label>
+                  <input id="setEmail" class="input" type="email" value="${esc(s.supportEmail)}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="setTz">Timezone</label>
+                  <select id="setTz" class="select">
+                    ${['Asia/Kolkata (IST)', 'UTC', 'America/New_York (EST)', 'Europe/London (GMT)', 'Asia/Singapore (SGT)'].map((tz) => `<option ${s.timezone === tz ? 'selected' : ''}>${tz}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="setSlaUrgent">Urgent SLA Target (hrs)</label>
+                  <input id="setSlaUrgent" class="input tabular" type="number" min="1" max="24" value="${s.slaUrgent}" />
+                </div>
+                <div class="form-field">
+                  <label class="form-label" for="setSlaHigh">High SLA Target (hrs)</label>
+                  <input id="setSlaHigh" class="input tabular" type="number" min="1" max="48" value="${s.slaHigh}" />
+                </div>
+                <div class="form-field full" style="flex-direction:row;justify-content:flex-end;margin-top:4px">
+                  <button type="submit" class="btn btn-primary">Save Preferences</button>
+                </div>
+              </form>
+            </article>
+
+            <article class="card card-pad">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Automation & Alerts</h2>
+                  <p class="card-subtitle">Control real-time routing and SLA reminder notifications</p>
+                </div>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Email Escalation Alerts</div>
+                  <div class="toggle-desc">Send instant email notices when urgent cases are created.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-setting-toggle="emailAlerts" ${s.emailAlerts ? 'checked' : ''} />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Smart SLA Reminders</div>
+                  <div class="toggle-desc">Notify owners when 75% of the SLA window has elapsed.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-setting-toggle="slaReminders" ${s.slaReminders ? 'checked' : ''} />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Intelligent Auto-Assignment</div>
+                  <div class="toggle-desc">Balance incoming tickets across online specialists by capacity.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-setting-toggle="autoAssign" ${s.autoAssign ? 'checked' : ''} />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="toggle-row">
+                <div>
+                  <div class="toggle-title">Weekly Executive Digest</div>
+                  <div class="toggle-desc">Deliver automated summary metrics every Monday morning.</div>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" data-setting-toggle="weeklyDigest" ${s.weeklyDigest ? 'checked' : ''} />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+            </article>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:18px">
+            <article class="card card-pad">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Navy & Light Blue Theme</h2>
+                  <p class="card-subtitle">Choose your preferred tonal accent palette</p>
+                </div>
+              </div>
+              <div class="theme-options">
+                <button type="button" class="theme-option ${s.theme === 'classic' ? 'active' : ''}" data-theme-pick="classic">
+                  <div class="theme-swatches">
+                    <span style="background:#0A192F"></span>
+                    <span style="background:#FFFFFF"></span>
+                    <span style="background:#38BDF8"></span>
+                  </div>
+                  <div class="theme-option-label">Classic Sky</div>
+                </button>
+                <button type="button" class="theme-option ${s.theme === 'midnight' ? 'active' : ''}" data-theme-pick="midnight">
+                  <div class="theme-swatches">
+                    <span style="background:#051329"></span>
+                    <span style="background:#FFFFFF"></span>
+                    <span style="background:#60A5FA"></span>
+                  </div>
+                  <div class="theme-option-label">Deep Midnight</div>
+                </button>
+                <button type="button" class="theme-option ${s.theme === 'ice' ? 'active' : ''}" data-theme-pick="ice">
+                  <div class="theme-swatches">
+                    <span style="background:#0F2A4A"></span>
+                    <span style="background:#F6FBFF"></span>
+                    <span style="background:#0284C7"></span>
+                  </div>
+                  <div class="theme-option-label">Crisp Ice</div>
+                </button>
+              </div>
+            </article>
+
+            <article class="card card-pad">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Workspace Data</h2>
+                  <p class="card-subtitle">Reset sample records back to their initial state</p>
+                </div>
+              </div>
+              <p style="font-size:13px;color:var(--slate-500);margin-bottom:14px">
+                All cases, comments, playbook votes, and preferences are stored safely in local browser storage.
+              </p>
+              <button class="btn btn-danger btn-block" data-action="reset-data">
+                <span class="btn-icon">${icon('refresh', 16)}</span>
+                <span>Reset Demo Data</span>
+              </button>
+            </article>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     7. STANDALONE BRAND HOME / FLAGSHIP LANDING PAGE
+     ---------------------------------------------------------------------- */
+  function home(state, ui) {
+    const slaRate = getSlaRate(state.cases);
+    const activeCount = state.cases.filter((c) => c.status !== 'resolved').length;
+    const previewCases = state.cases.slice(0, 3);
+    const activeTab = (ui && ui.landingTab) || 'queue';
+
+    const tabPanelHtml = activeTab === 'analytics' ? `
+      <div class="lp-panel-grid">
+        <div class="lp-panel-card">
+          <div class="lp-panel-kicker">SLA Attainment Trend</div>
+          <div class="lp-panel-big">${slaRate}% <span class="trend-pill trend-up">+1.8%</span></div>
+          <svg viewBox="0 0 380 120" class="lp-mini-svg" aria-label="Mini SLA trend chart">
+            <defs>
+              <linearGradient id="lpAreaG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.38" />
+                <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.02" />
+              </linearGradient>
+            </defs>
+            <path d="M10 92 C60 80, 95 85, 145 64 C195 44, 240 52, 290 30 C325 18, 350 22, 370 14 L370 112 L10 112 Z" fill="url(#lpAreaG)" />
+            <path d="M10 92 C60 80, 95 85, 145 64 C195 44, 240 52, 290 30 C325 18, 350 22, 370 14" fill="none" stroke="#0EA5E9" stroke-width="3" stroke-linecap="round" />
+            <circle cx="145" cy="64" r="4.5" fill="#fff" stroke="#0EA5E9" stroke-width="2.5" />
+            <circle cx="290" cy="30" r="4.5" fill="#fff" stroke="#0EA5E9" stroke-width="2.5" />
+            <circle cx="370" cy="14" r="5" fill="#0A192F" stroke="#38BDF8" stroke-width="2.5" />
+          </svg>
+        </div>
+        <div class="lp-panel-card">
+          <div class="lp-panel-kicker">Resolution Velocity by Queue</div>
+          <div class="lp-bar-stack">
+            ${[
+              { lbl: 'Security & Access', val: '1.8h', pct: 88 },
+              { lbl: 'API & Integrations', val: '2.4h', pct: 74 },
+              { lbl: 'Billing & Accounts', val: '1.5h', pct: 92 },
+              { lbl: 'Onboarding', val: '3.1h', pct: 66 }
+            ].map((b) => `
+              <div>
+                <div class="bar-row-head"><span class="bar-row-label" style="font-size:12.5px">${b.lbl}</span><span class="bar-row-val" style="font-size:12px">${b.val}</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:${b.pct}%"></div></div>
+              </div>
+            `).join('')}
+          </div>
+          <a href="#analytics" class="btn btn-primary btn-sm" style="margin-top:16px">Open Full Analytics ${icon('arrowRight', 14)}</a>
+        </div>
+      </div>
+    ` : activeTab === 'playbooks' ? `
+      <div class="lp-kb-preview">
+        ${state.kb.slice(0, 3).map((a) => `
+          <div class="lp-kb-item">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+              <span class="tag">${esc(a.category)}</span>
+              <span style="font-size:11.5px;color:var(--slate-400);font-weight:600">${esc(a.readTime)}</span>
+            </div>
+            <h4 style="font-size:15px;color:var(--navy-900);margin-bottom:6px">${esc(a.title)}</h4>
+            <p style="font-size:12.75px;color:var(--slate-500);line-height:1.5">${esc(a.summary)}</p>
+            <div style="margin-top:10px;font-size:12px;font-weight:700;color:var(--sky-600);display:flex;align-items:center;gap:5px">${icon('thumbsUp', 13)} ${a.votes} helpful votes</div>
+          </div>
+        `).join('')}
+      </div>
+      <div style="text-align:center;margin-top:16px">
+        <a href="#knowledge" class="btn btn-primary btn-sm">Browse All Playbooks ${icon('arrowRight', 14)}</a>
+      </div>
+    ` : `
+      <div class="lp-queue-preview">
+        <div class="lp-queue-head">
+          <span>ID</span>
+          <span>Issue Summary</span>
+          <span class="hide-xs">Priority</span>
+          <span>Status</span>
+        </div>
+        ${state.cases.slice(0, 4).map((c) => `
+          <div class="lp-queue-row" data-open-case="${esc(c.id)}">
+            <span class="case-id">${esc(c.id)}</span>
+            <div style="min-width:0">
+              <div style="font-weight:600;color:var(--navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.title)}</div>
+              <div style="font-size:11.5px;color:var(--slate-500)">${esc(c.requester)} · ${esc(c.category)}</div>
+            </div>
+            <span class="hide-xs">${prioBadge(c.priority)}</span>
+            <span>${statusBadge(c.status)}</span>
+          </div>
+        `).join('')}
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <a href="#cases" class="btn btn-primary btn-sm">Open Interactive Queue ${icon('arrowRight', 14)}</a>
+        </div>
+      </div>
+    `;
+
+    return `
+      <!-- STICKY NAVIGATION BAR -->
+      <header id="landingNav" class="landing-nav">
+        <div class="landing-container landing-nav-inner">
+          <a href="#home" class="brand" aria-label="RESOLVEA Home">
+            <span class="brand-mark">
+              <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="36" height="36" rx="10" fill="url(#lpBrandGrad)" />
+                <path d="M11 25.5V10.5h7.6c3.7 0 6.2 2 6.2 5.2 0 2.3-1.3 4-3.4 4.8L25.5 25.5h-4.3l-3.6-4.6H15v4.6h-4zm4-7.9h3.4c1.6 0 2.6-.8 2.6-2.1 0-1.3-1-2.1-2.6-2.1H15v4.2z" fill="#FFFFFF" />
+                <circle cx="26.5" cy="9.5" r="3" fill="#38BDF8" />
+                <defs>
+                  <linearGradient id="lpBrandGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#1E40AF" />
+                    <stop offset="1" stop-color="#0A192F" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">RESOLVEA</span>
+              <span class="brand-sub">Resolution Cloud</span>
+            </span>
+          </a>
+
+          <nav class="landing-links" aria-label="Primary landing navigation">
+            <a href="javascript:void(0)" data-scroll-to="features">Features</a>
+            <a href="javascript:void(0)" data-scroll-to="preview">Preview</a>
+            <a href="javascript:void(0)" data-scroll-to="workflow">Workflow</a>
+            <a href="javascript:void(0)" data-scroll-to="testimonials">Customers</a>
+          </nav>
+
+          <div class="landing-nav-actions">
+            <a href="#cases" class="btn btn-outline-light btn-sm hide-xs">Live Queue</a>
+            <a href="#dashboard" class="btn btn-sky btn-sm">Launch App</a>
+            <button id="landingMenuBtn" class="icon-btn landing-mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
+              ${icon('menu', 21)}
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Dropdown Nav -->
+        <div id="landingMobileMenu" class="landing-mobile-menu" hidden>
+          <a href="javascript:void(0)" data-scroll-to="features">Features</a>
+          <a href="javascript:void(0)" data-scroll-to="preview">Platform Preview</a>
+          <a href="javascript:void(0)" data-scroll-to="workflow">How It Works</a>
+          <a href="javascript:void(0)" data-scroll-to="testimonials">Testimonials</a>
+          <div style="display:flex;gap:10px;padding-top:8px">
+            <a href="#cases" class="btn btn-outline-light btn-sm" style="flex:1">Live Queue</a>
+            <a href="#dashboard" class="btn btn-sky btn-sm" style="flex:1">Launch App</a>
+          </div>
+        </div>
+      </header>
+
+      <!-- HERO SECTION -->
+      <section id="top" class="landing-hero">
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+
+        <div class="landing-container landing-hero-grid">
+          <div class="landing-hero-copy">
+            <div class="hero-eyebrow">
+              <span class="sla-dot"></span>
+              <span>New · RESOLVEA 2.4 Smart SLA Routing</span>
+            </div>
+            <h1>Resolve every issue with <span class="accent">clarity, speed &amp; confidence.</span></h1>
+            <p>A modern resolution workspace designed for fast-moving teams. Unify case intake, SLA tracking, live analytics, and operational playbooks in one calm, navy-and-light-blue platform.</p>
+
+            <div class="hero-cta-group">
+              <a href="#dashboard" class="btn btn-sky btn-lg">
+                <span>Launch Workspace</span>
+                <span class="btn-icon">${icon('arrowRight', 18)}</span>
+              </a>
+              <button type="button" class="btn btn-outline-light btn-lg" data-scroll-to="preview">
+                <span>Explore Preview</span>
+              </button>
+            </div>
+
+            <div class="hero-trust-row">
+              <span>${icon('checkCircle', 15)} Instant browser demo</span>
+              <span>${icon('shieldCheck', 15)} SOC 2 ready</span>
+              <span>${icon('zap', 15)} 99.98% uptime</span>
+            </div>
+          </div>
+
+          <div class="landing-hero-stage" aria-label="RESOLVEA workspace preview">
+            <!-- Floating KPI Badge Top-Right -->
+            <div class="float-card float-card-top">
+              <span class="float-icon">${icon('shieldCheck', 16)}</span>
+              <div>
+                <strong>${slaRate}% SLA Met</strong>
+                <small>+1.8% this week</small>
+              </div>
+            </div>
+
+            <!-- Main Preview Window -->
+            <div class="landing-hero-preview">
+              <div class="preview-window">
+                <div class="preview-bar">
+                  <i></i><i></i><i></i>
+                  <span>RESOLVEA · Live Operations Center</span>
+                  <span class="preview-live-pill">LIVE</span>
+                </div>
+                <div class="preview-body">
+                  <div class="preview-stat-row">
+                    <div class="preview-stat">
+                      <strong>${activeCount}</strong>
+                      <small>Active Cases</small>
+                    </div>
+                    <div class="preview-stat">
+                      <strong>${slaRate}%</strong>
+                      <small>SLA Health</small>
+                    </div>
+                    <div class="preview-stat">
+                      <strong>2.3h</strong>
+                      <small>Avg. Resolve</small>
+                    </div>
+                  </div>
+
+                  <div class="preview-chart-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                      <span style="font-size:11px;font-weight:700;color:var(--navy-900)">Resolution Trend</span>
+                      <span style="font-size:10.5px;font-weight:700;color:var(--sky-600)">Last 7 Days</span>
+                    </div>
+                    <svg viewBox="0 0 320 68" style="width:100%;height:auto;display:block">
+                      <defs>
+                        <linearGradient id="heroMiniArea" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.35" />
+                          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M4 54 C42 42, 74 48, 114 34 C154 20, 188 30, 226 18 C262 8, 290 14, 316 6 L316 64 L4 64 Z" fill="url(#heroMiniArea)" />
+                      <path d="M4 54 C42 42, 74 48, 114 34 C154 20, 188 30, 226 18 C262 8, 290 14, 316 6" fill="none" stroke="#0EA5E9" stroke-width="2.5" stroke-linecap="round" />
+                      <circle cx="316" cy="6" r="4" fill="#0A192F" stroke="#38BDF8" stroke-width="2" />
+                    </svg>
+                  </div>
+
+                  ${previewCases.map((c) => `
+                    <div class="preview-case">
+                      <div style="min-width:0">
+                        <div style="font-weight:700;color:var(--navy-900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.title)}</div>
+                        <div style="font-size:11px;color:var(--slate-500)">${esc(c.id)} · ${esc(c.requester)}</div>
+                      </div>
+                      ${statusBadge(c.status)}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Floating KPI Badge Bottom-Left -->
+            <div class="float-card float-card-bottom">
+              <span class="float-icon navy">${icon('clock', 16)}</span>
+              <div>
+                <strong>18 min avg</strong>
+                <small>First response</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TRUSTED BY & METRICS STRIP -->
+      <section class="landing-stats-strip">
+        <div class="landing-container">
+          <div class="trust-logos-row">
+            <span class="trust-logos-label">Trusted by modern operations teams</span>
+            <div class="trust-logos">
+              <span>NORTHSTAR</span>
+              <span>BLUEWAVE</span>
+              <span>MERIDIAN</span>
+              <span>CRESTLINE</span>
+              <span>SUMMIT CAP</span>
+              <span>HELIOS</span>
+            </div>
+          </div>
+
+          <div class="landing-stats-grid">
+            <div class="metric-tile"><div class="landing-stat-num">${slaRate}%</div><div class="landing-stat-lbl">SLA Compliance Rate</div></div>
+            <div class="metric-tile"><div class="landing-stat-num">3.4×</div><div class="landing-stat-lbl">Faster Escalation Triage</div></div>
+            <div class="metric-tile"><div class="landing-stat-num">18 min</div><div class="landing-stat-lbl">Median First Response</div></div>
+            <div class="metric-tile"><div class="landing-stat-num">50K+</div><div class="landing-stat-lbl">Cases Resolved Smoothly</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES BENTO SECTION -->
+      <section id="features" class="landing-section">
+        <div class="landing-container">
+          <div class="section-heading">
+            <span class="section-pill">Platform Features</span>
+            <h2>Built for teams that measure success in resolved outcomes</h2>
+            <p>Every tool you need to triage, collaborate, analyze, and automate — unified inside one cohesive workspace.</p>
+          </div>
+
+          <div class="bento-grid">
+            <!-- Wide Featured Card -->
+            <article class="feature-card bento-wide">
+              <div class="bento-wide-copy">
+                <span class="feature-icon">${icon('inbox', 21)}</span>
+                <h3>Unified Case &amp; Kanban Workspace</h3>
+                <p>Switch seamlessly between structured data tables and visual Kanban status boards. Filter by priority, assignee, or category in real time and resolve cases straight from a slide-over drawer.</p>
+                <a href="#cases" class="bento-link">Explore Case Queue ${icon('arrowRight', 15)}</a>
+              </div>
+              <div class="bento-mini-board" aria-hidden="true">
+                <div class="mb-col">
+                  <div class="mb-head"><span class="badge status-open">Open</span></div>
+                  <div class="mb-card"><strong>RSV-1047</strong><span>Webhook retry</span></div>
+                  <div class="mb-card"><strong>RSV-1039</strong><span>Token alert</span></div>
+                </div>
+                <div class="mb-col">
+                  <div class="mb-head"><span class="badge status-in-progress">Active</span></div>
+                  <div class="mb-card accent"><strong>RSV-1048</strong><span>SSO cert sync</span></div>
+                </div>
+                <div class="mb-col">
+                  <div class="mb-head"><span class="badge status-resolved">Done</span></div>
+                  <div class="mb-card"><strong>RSV-1044</strong><span>APAC setup</span></div>
+                </div>
+              </div>
+            </article>
+
+            <!-- SLA Featured Card -->
+            <article class="feature-card bento-sla">
+              <span class="feature-icon dark">${icon('shieldCheck', 21)}</span>
+              <h3>Smart SLA Protection</h3>
+              <p>Real-time countdown windows and intelligent alerts keep critical escalations ahead of breach thresholds.</p>
+              <div class="sla-mini-meter">
+                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px">
+                  <span style="color:var(--sky-200)">Current Compliance</span>
+                  <span style="color:#fff">${slaRate}%</span>
+                </div>
+                <div class="sla-bar"><div class="sla-bar-fill" style="width:${slaRate}%"></div></div>
+                <small style="color:rgba(224,242,254,0.7);font-size:11px">Target threshold: 94.0% or higher</small>
+              </div>
+            </article>
+
+            <!-- 4 Crisp Standard Feature Cards -->
+            <article class="feature-card">
+              <span class="feature-icon">${icon('barChart', 21)}</span>
+              <h3>Live SVG Analytics</h3>
+              <p>Inspect volume trends, SLA attainment bars, team throughput, and peak intake heatmaps across 7D, 30D, and quarterly views.</p>
+            </article>
+            <article class="feature-card">
+              <span class="feature-icon">${icon('users', 21)}</span>
+              <h3>Team Workload Balance</h3>
+              <p>See live online availability, queue utilization percentages, and specialist ownership at a glance to avoid bottlenecks.</p>
+            </article>
+            <article class="feature-card">
+              <span class="feature-icon">${icon('bookOpen', 21)}</span>
+              <h3>Resolution Playbooks</h3>
+              <p>Store searchable runbooks and step-by-step checklists right beside active tickets to accelerate onboarding and consistency.</p>
+            </article>
+            <article class="feature-card">
+              <span class="feature-icon">${icon('search', 21)}</span>
+              <h3>Command Palette (Ctrl+K)</h3>
+              <p>Jump between views, search cases and playbooks, or create a new ticket from anywhere using your keyboard alone.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE PLATFORM PREVIEW -->
+      <section id="preview" class="landing-section landing-section-alt">
+        <div class="landing-container">
+          <div class="section-heading" style="margin-bottom:32px">
+            <span class="section-pill">Interactive Preview</span>
+            <h2>Peek inside the RESOLVEA experience</h2>
+            <p>Switch tabs below to preview live data from the interactive workspace.</p>
+          </div>
+
+          <div class="lp-tabs" role="tablist" aria-label="Product preview tabs">
+            <button role="tab" aria-selected="${activeTab === 'queue'}" data-landing-tab="queue" class="${activeTab === 'queue' ? 'active' : ''}">${icon('inbox', 15)}<span>Case Queue</span></button>
+            <button role="tab" aria-selected="${activeTab === 'analytics'}" data-landing-tab="analytics" class="${activeTab === 'analytics' ? 'active' : ''}">${icon('barChart', 15)}<span>Analytics</span></button>
+            <button role="tab" aria-selected="${activeTab === 'playbooks'}" data-landing-tab="playbooks" class="${activeTab === 'playbooks' ? 'active' : ''}">${icon('bookOpen', 15)}<span>Playbooks</span></button>
+          </div>
+
+          <div class="lp-preview-shell">
+            ${tabPanelHtml}
+          </div>
+        </div>
+      </section>
+
+      <!-- HOW IT WORKS -->
+      <section id="workflow" class="landing-section">
+        <div class="landing-container">
+          <div class="section-heading">
+            <span class="section-pill">How It Works</span>
+            <h2>From intake to resolution in three clear steps</h2>
+          </div>
+          <div class="steps-grid">
+            <div class="step-card">
+              <div class="step-badge">01</div>
+              <h3>Capture &amp; Prioritize</h3>
+              <p>Log requests in seconds with category tagging, urgency levels, requester context, and automatic SLA target calculation.</p>
+            </div>
+            <div class="step-card">
+              <div class="step-badge">02</div>
+              <h3>Collaborate &amp; Triage</h3>
+              <p>Assign specialists, track live status transitions, and post threaded resolution notes inside a sleek slide-over drawer.</p>
+            </div>
+            <div class="step-card">
+              <div class="step-badge">03</div>
+              <h3>Resolve &amp; Measure</h3>
+              <p>Close cases cleanly, export CSV/JSON reports, monitor SLA performance, and turn solutions into reusable playbooks.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TESTIMONIALS -->
+      <section id="testimonials" class="landing-section landing-section-alt">
+        <div class="landing-container">
+          <div class="section-heading">
+            <span class="section-pill">Customer Stories</span>
+            <h2>Loved by service &amp; operations leaders</h2>
+          </div>
+          <div class="testimonial-grid">
+            ${[
+              {
+                quote: '“RESOLVEA cut our urgent escalation triage time in half. Everything our team needs sits inside one calm, ultra-readable workspace.”',
+                name: 'Elena Rostova',
+                role: 'VP Operations, Northstar Logistics',
+                initials: 'ER',
+                av: 'avatar-navy'
+              },
+              {
+                quote: '“The combination of Kanban triage, real-time SLA compliance, and searchable playbooks made onboarding new analysts effortless.”',
+                name: 'Rohan Kulkarni',
+                role: 'Head of Support, Bluewave Health',
+                initials: 'RK',
+                av: 'avatar-sky'
+              },
+              {
+                quote: '“Cleanest operations dashboard we have used — crisp navy and light-blue clarity, instant keyboard search, and mobile friendly.”',
+                name: 'Sophie Laurent',
+                role: 'Director of CX, Meridian Energy',
+                initials: 'SL',
+                av: 'avatar-azure'
+              }
+            ].map((t) => `
+              <article class="testimonial-card">
+                <div class="star-row" aria-label="5 out of 5 stars">★★★★★</div>
+                <p class="testimonial-quote">${t.quote}</p>
+                <div class="testimonial-author">
+                  <span class="avatar ${t.av}">${t.initials}</span>
+                  <div>
+                    <strong>${t.name}</strong>
+                    <small>${t.role}</small>
+                  </div>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </div>
+      </section>
+
+      <!-- FINAL CTA BAND -->
+      <section class="landing-section">
+        <div class="landing-container">
+          <div class="landing-cta-band">
+            <div class="hero-orb hero-orb-cta" aria-hidden="true"></div>
+            <span class="hero-eyebrow" style="margin-bottom:14px">
+              <span class="sla-dot"></span>
+              <span>Ready to launch · Zero setup</span>
+            </span>
+            <h2>Bring clarity to every resolution with RESOLVEA</h2>
+            <p>Jump straight into the interactive web application to manage cases, explore live charts, and tailor your navy &amp; light-blue theme.</p>
+            <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative;z-index:1">
+              <a href="#dashboard" class="btn btn-sky btn-lg">
+                <span>Launch Workspace</span>
+                <span class="btn-icon">${icon('arrowRight', 18)}</span>
+              </a>
+              <a href="#cases" class="btn btn-outline-light btn-lg">Explore Live Cases</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RICH MULTI-COLUMN FOOTER -->
+      <footer class="landing-footer">
+        <div class="landing-container">
+          <div class="footer-top">
+            <div class="footer-brand-col">
+              <a href="#home" class="brand">
+                <span class="brand-mark">
+                  <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="36" height="36" rx="10" fill="#17365E" />
+                    <path d="M11 25.5V10.5h7.6c3.7 0 6.2 2 6.2 5.2 0 2.3-1.3 4-3.4 4.8L25.5 25.5h-4.3l-3.6-4.6H15v4.6h-4zm4-7.9h3.4c1.6 0 2.6-.8 2.6-2.1 0-1.3-1-2.1-2.6-2.1H15v4.2z" fill="#FFFFFF" />
+                    <circle cx="26.5" cy="9.5" r="3" fill="#38BDF8" />
+                  </svg>
+                </span>
+                <span class="brand-text">
+                  <span class="brand-name">RESOLVEA</span>
+                  <span class="brand-sub">Resolution Cloud</span>
+                </span>
+              </a>
+              <p class="footer-desc">Modern issue resolution and SLA operations platform built for clarity, velocity, and reliability across every team.</p>
+              <div class="footer-status-pill">
+                <span class="sla-dot"></span>
+                <span>All systems operational · 99.98% uptime</span>
+              </div>
+              <div class="footer-socials" aria-label="Social links">
+                <a href="javascript:void(0)" data-footer-toast="Connected to RESOLVEA community" aria-label="Globe">${icon('globe', 16)}</a>
+                <a href="javascript:void(0)" data-footer-toast="Opening release updates" aria-label="Updates">${icon('sparkles', 16)}</a>
+                <a href="javascript:void(0)" data-footer-toast="Contact ops@resolvea.io" aria-label="Contact">${icon('send', 16)}</a>
+              </div>
+            </div>
+
+            <div class="footer-col">
+              <h4>Product</h4>
+              <a href="#dashboard">Dashboard</a>
+              <a href="#cases">Case Queue</a>
+              <a href="#analytics">Analytics</a>
+              <a href="#knowledge">Playbooks</a>
+              <a href="#settings">Theme Settings</a>
+            </div>
+
+            <div class="footer-col">
+              <h4>Explore</h4>
+              <a href="javascript:void(0)" data-scroll-to="features">Capabilities</a>
+              <a href="javascript:void(0)" data-scroll-to="preview">Live Preview</a>
+              <a href="javascript:void(0)" data-scroll-to="workflow">How It Works</a>
+              <a href="javascript:void(0)" data-scroll-to="testimonials">Customers</a>
+              <a href="#team">Team Directory</a>
+            </div>
+
+            <div class="footer-col footer-newsletter">
+              <h4>Stay Updated</h4>
+              <p>Receive product notes and operational best practices once a month.</p>
+              <form id="newsletterForm" class="newsletter-form">
+                <input id="newsletterEmail" type="email" placeholder="you@company.com" required aria-label="Email address" />
+                <button type="submit" class="btn btn-sky btn-sm">Subscribe</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="footer-bottom">
+            <span>© 2026 RESOLVEA. All rights reserved.</span>
+            <div class="footer-legal">
+              <a href="javascript:void(0)" data-footer-toast="Privacy policy summary ready">Privacy</a>
+              <a href="javascript:void(0)" data-footer-toast="Terms of service summary ready">Terms</a>
+              <a href="javascript:void(0)" data-footer-toast="SOC 2 security overview">Security</a>
+              <a href="javascript:void(0)" data-scroll-to="top">Back to top ↑</a>
+            </div>
+          </div>
+        </div>
+      </footer>
+    `;
+  }
+
+  return {
+    dashboard,
+    cases,
+    analytics,
+    team,
+    knowledge,
+    settings,
+    home,
+    statusBadge,
+    prioBadge,
+    getSlaRate
+  };
+})();
