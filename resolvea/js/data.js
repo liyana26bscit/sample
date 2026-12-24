@@ -394,12 +394,80 @@ window.RSVData = (function () {
     }
   }
 
+  const CATEGORIES = [
+    {
+      name: 'Security & Access',
+      icon: 'shieldCheck',
+      tone: 'cat-navy',
+      slaHours: 2,
+      description: 'Authentication issues, SSO/SAML certificate refreshes, MFA resets, role permissions, and compliance audit exports.',
+      examples: ['SSO cert refresh', 'Role access', 'Audit logs']
+    },
+    {
+      name: 'API & Integrations',
+      icon: 'zap',
+      tone: 'cat-sky',
+      slaHours: 4,
+      description: 'Webhook delivery failures, retry loops, OAuth token rotations, rate limits, and third-party connector sync errors.',
+      examples: ['Webhook retries', 'OAuth tokens', 'Rate limits']
+    },
+    {
+      name: 'Billing & Accounts',
+      icon: 'creditCard',
+      tone: 'cat-azure',
+      slaHours: 12,
+      description: 'Invoice adjustments, seat upgrades, proration credits, refund receipts, subscription renewals, and PO verification.',
+      examples: ['Seat proration', 'Refund receipts', 'PO updates']
+    },
+    {
+      name: 'Performance',
+      icon: 'trendingUp',
+      tone: 'cat-teal',
+      slaHours: 2,
+      description: 'Slow load times, delayed push notifications, queue backlog spikes, timeout incidents, and failover readiness checks.',
+      examples: ['Alert latency', 'Failover drills', 'Queue spikes']
+    },
+    {
+      name: 'Reporting',
+      icon: 'barChart',
+      tone: 'cat-sky',
+      slaHours: 12,
+      description: 'CSV/PDF export mismatches, timezone offsets, scheduled digest failures, custom field alignment, and SLA discrepancies.',
+      examples: ['CSV alignment', 'Timezone offset', 'SLA digests']
+    },
+    {
+      name: 'Onboarding',
+      icon: 'users',
+      tone: 'cat-navy',
+      slaHours: 24,
+      description: 'New workspace provisioning, regional team rollouts, role template setup, custom SLA rules, and admin walkthroughs.',
+      examples: ['Sandbox setup', 'VIP SLA rules', 'Team training']
+    },
+    {
+      name: 'Service Quality',
+      icon: 'messageSquare',
+      tone: 'cat-azure',
+      slaHours: 6,
+      description: 'Response delays, escalation handoff reviews, communication gaps, SLA breach appeals, and satisfaction follow-ups.',
+      examples: ['Escalation review', 'SLA appeals', 'CSAT feedback']
+    },
+    {
+      name: 'Infrastructure',
+      icon: 'globe',
+      tone: 'cat-teal',
+      slaHours: 2,
+      description: 'Regional availability incidents, DNS routing alerts, SSL certificate renewals, and planned maintenance coordination.',
+      examples: ['Regional uptime', 'DNS routing', 'SSL alerts']
+    }
+  ];
+
   function getMember(id) {
     return TEAM.find((m) => m.id === id) || TEAM[0];
   }
 
   return {
     TEAM,
+    CATEGORIES,
     load,
     save,
     defaultState,

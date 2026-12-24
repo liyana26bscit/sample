@@ -255,6 +255,7 @@ window.RSVViews = (function () {
                 <h2 class="card-title">Grievances by Category</h2>
                 <p class="card-subtitle">Distribution across ${totalCount} tracked records</p>
               </div>
+              <a href="#categories" class="text-link">Browse all →</a>
             </div>
             <div data-chart-box>
               ${window.RSVCharts.donutChart(catItems, totalCount, 'Total')}
@@ -354,6 +355,7 @@ window.RSVViews = (function () {
     const filtered = state.cases.filter((c) => {
       if (ui.caseStatus !== 'all' && c.status !== ui.caseStatus) return false;
       if (ui.casePriority !== 'all' && c.priority !== ui.casePriority) return false;
+      if (ui.caseCategory && ui.caseCategory !== 'all' && c.category !== ui.caseCategory) return false;
       if (ui.caseAssignee !== 'all' && c.assigneeId !== ui.caseAssignee) return false;
       if (q) {
         const hay = `${c.id} ${c.title} ${c.requester} ${c.category}`.toLowerCase();
@@ -406,11 +408,15 @@ window.RSVViews = (function () {
             <option value="medium" ${ui.casePriority === 'medium' ? 'selected' : ''}>Medium</option>
             <option value="low" ${ui.casePriority === 'low' ? 'selected' : ''}>Low</option>
           </select>
+          <select id="filterCategory" class="select" aria-label="Filter by category">
+            <option value="all" ${(!ui.caseCategory || ui.caseCategory === 'all') ? 'selected' : ''}>All Categories</option>
+            ${window.RSVData.CATEGORIES.map((cat) => `<option value="${esc(cat.name)}" ${ui.caseCategory === cat.name ? 'selected' : ''}>${esc(cat.name)}</option>`).join('')}
+          </select>
           <select id="filterAssignee" class="select" aria-label="Filter by assignee">
             <option value="all" ${ui.caseAssignee === 'all' ? 'selected' : ''}>All Assignees</option>
             ${window.RSVData.TEAM.map((m) => `<option value="${m.id}" ${ui.caseAssignee === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
           </select>
-          ${(ui.caseQuery || ui.caseStatus !== 'all' || ui.casePriority !== 'all' || ui.caseAssignee !== 'all')
+          ${(ui.caseQuery || ui.caseStatus !== 'all' || ui.casePriority !== 'all' || ui.caseAssignee !== 'all' || (ui.caseCategory && ui.caseCategory !== 'all'))
             ? `<button class="btn btn-ghost btn-sm" data-action="clear-filters">Reset</button>` : ''}
         </div>
 
@@ -2044,9 +2050,117 @@ window.RSVViews = (function () {
     `;
   }
 
+  /* ----------------------------------------------------------------------
+     11. GRIEVANCE CATEGORIES DIRECTORY (#categories)
+     ---------------------------------------------------------------------- */
+  function categories(state, ui) {
+    const q = (ui.catQuery || '').trim().toLowerCase();
+    const sort = ui.catSort || 'all';
+
+    let list = window.RSVData.CATEGORIES.map((cat) => {
+      const matched = state.cases.filter((c) => c.category === cat.name);
+      const active = matched.filter((c) => c.status !== 'resolved').length;
+      const resolved = matched.filter((c) => c.status === 'resolved').length;
+      return Object.assign({}, cat, { total: matched.length, active, resolved });
+    });
+
+    if (q) {
+      list = list.filter((cat) => `${cat.name} ${cat.description} ${cat.examples.join(' ')}`.toLowerCase().includes(q));
+    }
+    if (sort === 'active') list = list.filter((cat) => cat.active > 0);
+    if (sort === 'volume') list.sort((a, b) => b.total - a.total);
+    else if (sort === 'sla') list.sort((a, b) => a.slaHours - b.slaHours);
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Grievance Categories</h1>
+            <p>Browse ${window.RSVData.CATEGORIES.length} structured grievance domains with descriptions, target SLAs, and live queue counts.</p>
+          </div>
+          <div class="header-actions">
+            <a href="#cases" class="btn btn-outline">
+              <span>View All Grievances</span>
+              <span class="btn-icon">${icon('arrowRight', 16)}</span>
+            </a>
+            <button class="btn btn-primary" data-action="new-case">
+              <span class="btn-icon">${icon('plus', 16)}</span>
+              <span>Submit Grievance</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card toolbar">
+          <div class="toolbar-search">
+            ${icon('search', 16)}
+            <input id="catSearchInput" class="input" type="search" placeholder="Search categories, descriptions, or example issues..." value="${esc(ui.catQuery || '')}" />
+          </div>
+          <div class="segmented" role="group" aria-label="Sort or filter categories">
+            <button data-cat-sort="all" class="${sort === 'all' ? 'active' : ''}">All</button>
+            <button data-cat-sort="active" class="${sort === 'active' ? 'active' : ''}">Active Only</button>
+            <button data-cat-sort="volume" class="${sort === 'volume' ? 'active' : ''}">Highest Volume</button>
+            <button data-cat-sort="sla" class="${sort === 'sla' ? 'active' : ''}">Fastest SLA</button>
+          </div>
+        </div>
+
+        ${list.length === 0 ? `
+          <div class="card empty-state">
+            <div class="empty-icon">${icon('grid', 24)}</div>
+            <h3>No categories match your search</h3>
+            <p>Try a different keyword or switch back to all categories.</p>
+          </div>
+        ` : `
+          <div class="categories-grid">
+            ${list.map((cat) => `
+              <article class="card category-card">
+                <div class="cat-card-top">
+                  <span class="cat-icon-box ${esc(cat.tone)}">${icon(cat.icon, 22)}</span>
+                  <span class="cat-sla-pill">${icon('clock', 12)} ${cat.slaHours}h SLA</span>
+                </div>
+
+                <h3>${esc(cat.name)}</h3>
+                <p class="cat-desc">${esc(cat.description)}</p>
+
+                <div class="cat-examples">
+                  ${cat.examples.map((ex) => `<span class="tag">${esc(ex)}</span>`).join('')}
+                </div>
+
+                <div class="cat-metrics">
+                  <div>
+                    <strong>${cat.total}</strong>
+                    <small>Total</small>
+                  </div>
+                  <div>
+                    <strong style="color:var(--sky-700)">${cat.active}</strong>
+                    <small>Active</small>
+                  </div>
+                  <div>
+                    <strong style="color:#0f766e">${cat.resolved}</strong>
+                    <small>Resolved</small>
+                  </div>
+                </div>
+
+                <div class="cat-actions">
+                  <button type="button" class="btn btn-outline btn-sm" data-filter-category="${esc(cat.name)}">
+                    <span>View Queue</span>
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" data-new-case-category="${esc(cat.name)}">
+                    <span class="btn-icon">${icon('plus', 14)}</span>
+                    <span>Submit Here</span>
+                  </button>
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        `}
+      </section>
+    `;
+  }
+
   return {
     dashboard,
     cases,
+    categories,
     analytics,
     team,
     knowledge,

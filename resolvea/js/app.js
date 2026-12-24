@@ -5,6 +5,7 @@
   const ROUTE_TITLES = {
     dashboard: 'Dashboard',
     cases: 'Cases',
+    categories: 'Categories',
     analytics: 'Analytics',
     team: 'Team',
     knowledge: 'Knowledge Base',
@@ -33,7 +34,10 @@
     caseQuery: '',
     caseStatus: 'all',
     casePriority: 'all',
+    caseCategory: 'all',
     caseAssignee: 'all',
+    catQuery: '',
+    catSort: 'all',
     kbQuery: '',
     kbCategory: 'All',
     activeCaseId: null,
@@ -242,10 +246,26 @@
       });
     }
 
+    const catSearch = document.getElementById('catSearchInput');
+    if (catSearch) {
+      catSearch.addEventListener('input', (e) => {
+        ui.catQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        renderRoute('categories');
+        const next = document.getElementById('catSearchInput');
+        if (next) {
+          next.focus();
+          next.setSelectionRange(pos, pos);
+        }
+      });
+    }
+
     const fStatus = document.getElementById('filterStatus');
     if (fStatus) fStatus.addEventListener('change', (e) => { ui.caseStatus = e.target.value; renderRoute('cases'); });
     const fPrio = document.getElementById('filterPriority');
     if (fPrio) fPrio.addEventListener('change', (e) => { ui.casePriority = e.target.value; renderRoute('cases'); });
+    const fCat = document.getElementById('filterCategory');
+    if (fCat) fCat.addEventListener('change', (e) => { ui.caseCategory = e.target.value; renderRoute('cases'); });
     const fAssignee = document.getElementById('filterAssignee');
     if (fAssignee) fAssignee.addEventListener('change', (e) => { ui.caseAssignee = e.target.value; renderRoute('cases'); });
 
@@ -413,7 +433,8 @@
     modalDialog.innerHTML = '';
   }
 
-  function openNewCaseModal() {
+  function openNewCaseModal(defaultCategory) {
+    const preselect = typeof defaultCategory === 'string' ? defaultCategory : '';
     openModal(`
       <div class="modal-head">
         <h2 id="modalTitle">Create New Case</h2>
@@ -432,12 +453,7 @@
           <div class="form-field">
             <label class="form-label" for="ncCategory">Category</label>
             <select id="ncCategory" class="select">
-              <option>Security & Access</option>
-              <option>API & Integrations</option>
-              <option>Billing & Accounts</option>
-              <option>Performance</option>
-              <option>Reporting</option>
-              <option>Onboarding</option>
+              ${window.RSVData.CATEGORIES.map((cat) => `<option value="${esc(cat.name)}" ${preselect === cat.name ? 'selected' : ''}>${esc(cat.name)}</option>`).join('')}
             </select>
           </div>
           <div class="form-field">
@@ -629,6 +645,7 @@
       { label: 'Create New Case', sub: 'Action', ic: 'plus', run: () => openNewCaseModal() },
       { label: 'Go to Dashboard', sub: 'View', ic: 'layoutDashboard', run: () => navigate('dashboard') },
       { label: 'Go to Cases Queue', sub: 'View', ic: 'inbox', run: () => navigate('cases') },
+      { label: 'Go to Grievance Categories', sub: 'View', ic: 'grid', run: () => navigate('categories') },
       { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
       { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
       { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },
@@ -785,6 +802,26 @@
     const kbCat = target.closest('[data-kb-cat]');
     if (kbCat) { ui.kbCategory = kbCat.dataset.kbCat; renderRoute('knowledge'); return; }
 
+    const catSortBtn = target.closest('[data-cat-sort]');
+    if (catSortBtn) { ui.catSort = catSortBtn.dataset.catSort; renderRoute('categories'); return; }
+
+    const filterCatBtn = target.closest('[data-filter-category]');
+    if (filterCatBtn) {
+      ui.caseCategory = filterCatBtn.dataset.filterCategory;
+      ui.caseStatus = 'all';
+      ui.casePriority = 'all';
+      ui.caseAssignee = 'all';
+      ui.caseView = 'table';
+      navigate('cases');
+      return;
+    }
+
+    const newCaseCatBtn = target.closest('[data-new-case-category]');
+    if (newCaseCatBtn) {
+      openNewCaseModal(newCaseCatBtn.dataset.newCaseCategory);
+      return;
+    }
+
     const memberBtn = target.closest('[data-filter-member]');
     if (memberBtn) {
       ui.caseAssignee = memberBtn.dataset.filterMember;
@@ -874,6 +911,7 @@
         ui.caseQuery = '';
         ui.caseStatus = 'all';
         ui.casePriority = 'all';
+        ui.caseCategory = 'all';
         ui.caseAssignee = 'all';
         renderRoute('cases');
       } else if (act === 'logout') {
