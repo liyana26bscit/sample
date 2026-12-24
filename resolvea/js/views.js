@@ -2379,6 +2379,10 @@ window.RSVViews = (function () {
                   <span class="btn-icon">${icon('plus', 17)}</span>
                   <span>${res.verdict === 'ineligible' ? 'Submit Exception Request' : 'Proceed to Submit Grievance'}</span>
                 </button>
+                <button type="button" class="btn btn-outline btn-lg" data-elig-to-docs="${esc(res.cat.name)}">
+                  <span class="btn-icon">${icon('fileCheck', 16)}</span>
+                  <span>Review Required Documents</span>
+                </button>
                 <button type="button" class="btn btn-outline btn-lg" data-open-category="${esc(res.cat.name)}">
                   <span class="btn-icon">${icon('bookOpen', 16)}</span>
                   <span>View Full Category Guide</span>
@@ -2588,12 +2592,191 @@ window.RSVViews = (function () {
     `;
   }
 
+  /* ----------------------------------------------------------------------
+     13. REQUIRED DOCUMENTS CHECKLIST (#documents)
+     ---------------------------------------------------------------------- */
+  function documents(state, ui) {
+    const selectedCat = ui.docCategory || window.RSVData.CATEGORIES[0].name;
+    const filter = ui.docFilter || 'all';
+    const checkedMap = state.docChecks || {};
+    const customMap = state.customDocs || {};
+
+    const baseDocs = window.RSVData.DOCUMENTS_BY_CATEGORY[selectedCat] || [];
+    const customDocs = customMap[selectedCat] || [];
+    const allDocs = [...baseDocs, ...customDocs];
+
+    const isDone = (id) => Boolean(checkedMap[id]);
+    const totalCount = allDocs.length;
+    const doneCount = allDocs.filter((d) => isDone(d.id)).length;
+    const reqDocs = allDocs.filter((d) => d.required);
+    const reqDone = reqDocs.filter((d) => isDone(d.id)).length;
+    const optDocs = allDocs.filter((d) => !d.required);
+    const optDone = optDocs.filter((d) => isDone(d.id)).length;
+    const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+    const reqReady = reqDocs.length > 0 && reqDone === reqDocs.length;
+
+    const filteredDocs = allDocs.filter((d) => {
+      if (filter === 'required') return d.required;
+      if (filter === 'pending') return !isDone(d.id);
+      if (filter === 'completed') return isDone(d.id);
+      return true;
+    });
+
+    const activeCatMeta = window.RSVData.CATEGORIES.find((c) => c.name === selectedCat) || window.RSVData.CATEGORIES[0];
+
+    return `
+      <section class="page-enter">
+        <div class="page-header">
+          <div>
+            <h1>Required Documents Checklist</h1>
+            <p>Check off required evidence before filing so <strong>${esc(selectedCat)}</strong> grievances pass triage on the first review.</p>
+          </div>
+          <div class="header-actions">
+            <a href="#eligibility" class="btn btn-outline">
+              <span class="btn-icon">${icon('checkCircle', 15)}</span>
+              <span>Eligibility Check</span>
+            </a>
+            <button type="button" class="btn btn-primary" data-doc-submit-case="${esc(selectedCat)}">
+              <span class="btn-icon">${icon('plus', 16)}</span>
+              <span>Submit Grievance</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Selector Pills with live mini completion badges -->
+        <div class="doc-cat-strip">
+          ${window.RSVData.CATEGORIES.map((cat) => {
+            const cDocs = [...(window.RSVData.DOCUMENTS_BY_CATEGORY[cat.name] || []), ...(customMap[cat.name] || [])];
+            const cDone = cDocs.filter((d) => isDone(d.id)).length;
+            const cReq = cDocs.filter((d) => d.required);
+            const cReqReady = cReq.length > 0 && cReq.every((d) => isDone(d.id));
+            return `
+              <button type="button" class="doc-cat-pill ${selectedCat === cat.name ? 'active' : ''}" data-doc-cat="${esc(cat.name)}">
+                <span class="doc-cat-ic">${icon(cat.icon, 14)}</span>
+                <span>${esc(cat.name)}</span>
+                <span class="doc-cat-count ${cReqReady ? 'ready' : ''}">${cDone}/${cDocs.length}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Navy Completion Progress Banner -->
+        <div class="doc-progress-banner">
+          <div class="doc-prog-left">
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+              <span class="cat-icon-box ${esc(activeCatMeta.tone)}" style="width:42px;height:42px;border:1px solid rgba(186,230,253,0.28)">${icon(activeCatMeta.icon, 20)}</span>
+              <div>
+                <h2 style="color:#fff;font-size:20px">${esc(selectedCat)}</h2>
+                <span style="font-size:12.5px;color:var(--sky-200)">${reqReady ? 'All required documents are verified and ready!' : `${reqDocs.length - reqDone} required document${reqDocs.length - reqDone === 1 ? '' : 's'} remaining before submission`}</span>
+              </div>
+            </div>
+            <div class="doc-prog-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Document completion percentage">
+              <div class="doc-prog-fill ${reqReady ? 'ready' : ''}" style="width:${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="doc-prog-stats">
+            <div class="doc-stat-box">
+              <strong>${pct}%</strong>
+              <small>Completed</small>
+            </div>
+            <div class="doc-stat-box">
+              <strong>${reqDone}/${reqDocs.length}</strong>
+              <small>Required</small>
+            </div>
+            <div class="doc-stat-box">
+              <strong>${optDone}/${optDocs.length}</strong>
+              <small>Optional</small>
+            </div>
+          </div>
+        </div>
+
+        ${reqReady ? `
+          <div class="doc-ready-callout">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="elig-ch-badge" style="width:36px;height:36px;background:#ccfbf1;color:#0f766e;border-radius:10px">${icon('checkCircle', 19)}</span>
+              <div>
+                <strong style="color:var(--navy-900);display:block;font-size:14.5px">Checklist Ready for Submission</strong>
+                <span style="font-size:13px;color:var(--slate-600)">You’ve checked off every required item for ${esc(selectedCat)}. Proceed to submit with your document list pre-filled.</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sky btn-sm" data-doc-submit-case="${esc(selectedCat)}">
+              <span>Proceed to Submit</span>
+              <span class="btn-icon">${icon('arrowRight', 15)}</span>
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- Toolbar: Filter & Bulk Actions -->
+        <div class="card toolbar" style="justify-content:space-between">
+          <div class="segmented" role="group" aria-label="Filter documents">
+            <button data-doc-filter="all" class="${filter === 'all' ? 'active' : ''}">All (${totalCount})</button>
+            <button data-doc-filter="required" class="${filter === 'required' ? 'active' : ''}">Required (${reqDocs.length})</button>
+            <button data-doc-filter="pending" class="${filter === 'pending' ? 'active' : ''}">Pending (${totalCount - doneCount})</button>
+            <button data-doc-filter="completed" class="${filter === 'completed' ? 'active' : ''}">Completed (${doneCount})</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-outline btn-sm" data-doc-check-required="${esc(selectedCat)}">
+              <span class="btn-icon">${icon('check', 14)}</span>
+              <span>Check All Required</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-doc-reset-cat="${esc(selectedCat)}">Reset</button>
+          </div>
+        </div>
+
+        <!-- Checklist Items -->
+        <div class="doc-list-card card">
+          ${filteredDocs.length === 0 ? `
+            <div class="empty-state" style="padding:36px 20px">
+              <div class="empty-icon">${icon('fileCheck', 24)}</div>
+              <h3>No documents in this filter</h3>
+              <p>Switch back to <strong>All</strong> to view every item in the checklist.</p>
+            </div>
+          ` : filteredDocs.map((d) => {
+            const done = isDone(d.id);
+            return `
+              <div class="doc-row ${done ? 'checked' : ''}" data-doc-toggle="${esc(d.id)}" role="checkbox" aria-checked="${done}" tabindex="0">
+                <span class="doc-checkbox ${done ? 'on' : ''}" aria-hidden="true">${done ? icon('check', 14) : ''}</span>
+                <div class="doc-row-main">
+                  <div class="doc-row-head">
+                    <span class="doc-title">${esc(d.title)}</span>
+                    <span class="doc-badge ${d.required ? 'doc-req' : 'doc-opt'}">${d.required ? 'Required' : 'Optional'}</span>
+                  </div>
+                  <p class="doc-desc">${esc(d.description)}</p>
+                </div>
+                <div class="doc-row-meta">
+                  <span class="tag">${esc(d.format)}</span>
+                  <small>${esc(d.maxSize || 'Custom')}</small>
+                  ${d.custom ? `<button type="button" class="icon-btn doc-del-btn" data-doc-delete="${esc(d.id)}" title="Remove custom item" aria-label="Remove custom document">${icon('trash', 15)}</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+
+          <!-- Add Custom Document Inline Form -->
+          <form id="customDocForm" class="doc-add-form" data-doc-cat="${esc(selectedCat)}">
+            <input id="customDocInput" class="input" type="text" placeholder="Add a custom document or note to this checklist..." required />
+            <select id="customDocReq" class="select" style="width:auto;min-width:120px" aria-label="Document requirement level">
+              <option value="optional">Optional</option>
+              <option value="required">Required</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">
+              <span class="btn-icon">${icon('plus', 15)}</span>
+              <span>Add Item</span>
+            </button>
+          </form>
+        </div>
+      </section>
+    `;
+  }
+
   return {
     dashboard,
     cases,
     categories,
     eligibility,
     evaluateEligibility,
+    documents,
     analytics,
     team,
     knowledge,

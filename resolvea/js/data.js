@@ -597,6 +597,57 @@ window.RSVData = (function () {
     }
   ];
 
+  const DOCUMENTS_BY_CATEGORY = {
+    'Security & Access': [
+      { id: 'sec-1', title: 'Tenant ID & Affected User List', description: 'Workspace identifier along with emails of users experiencing SSO or access errors.', format: 'TXT / CSV', maxSize: '5 MB', required: true },
+      { id: 'sec-2', title: 'Error Banner Screenshot', description: 'Clear capture showing the authentication error message and timestamp (UTC).', format: 'PNG / JPG', maxSize: '10 MB', required: true },
+      { id: 'sec-3', title: 'IdP Metadata / Certificate XML', description: 'Updated SAML signing metadata file or SHA-256 thumbprint from your Identity Provider.', format: 'XML / PEM', maxSize: '5 MB', required: true },
+      { id: 'sec-4', title: 'Manager / Security Owner Approval', description: 'Written confirmation if requesting elevated role grants or MFA bypass resets.', format: 'PDF / Email', maxSize: '5 MB', required: false }
+    ],
+    'API & Integrations': [
+      { id: 'api-1', title: 'Webhook Delivery / Event UUID', description: 'Unique event identifier(s) linked to the failed or duplicated webhook retries.', format: 'TXT / JSON', maxSize: '5 MB', required: true },
+      { id: 'api-2', title: 'Sanitized Request & Response Logs', description: 'HTTP status codes, timestamps, and headers (with API secrets/tokens redacted).', format: 'LOG / JSON', maxSize: '10 MB', required: true },
+      { id: 'api-3', title: 'Endpoint & Retry Configuration', description: 'Target callback URL, timeout threshold, and idempotency key policy details.', format: 'TXT / MD', maxSize: '2 MB', required: true },
+      { id: 'api-4', title: 'Minimal Reproduction Script', description: 'Optional cURL command or sample payload demonstrating the sync discrepancy.', format: 'TXT / SH', maxSize: '2 MB', required: false }
+    ],
+    'Billing & Accounts': [
+      { id: 'bil-1', title: 'Invoice Number / PDF Copy', description: 'Original invoice document or reference ID covering the disputed billing cycle.', format: 'PDF', maxSize: '10 MB', required: true },
+      { id: 'bil-2', title: 'Purchase Order (PO) Reference', description: 'Approved PO number matching your organization’s finance authorization.', format: 'PDF / TXT', maxSize: '5 MB', required: true },
+      { id: 'bil-3', title: 'Seat Count & Upgrade Effective Date', description: 'Written summary confirming contracted tier, seat delta, and effective change date.', format: 'CSV / PDF', maxSize: '5 MB', required: true },
+      { id: 'bil-4', title: 'Tax Exemption / Billing Entity Notice', description: 'Updated VAT/GST certificate or legal entity name change documentation.', format: 'PDF / PNG', maxSize: '5 MB', required: false }
+    ],
+    'Performance': [
+      { id: 'prf-1', title: 'Incident Time Window & Region', description: 'Start/end timestamps (UTC) and affected tenant region where latency occurred.', format: 'TXT / CSV', maxSize: '2 MB', required: true },
+      { id: 'prf-2', title: 'Latency / Error Rate Capture', description: 'Screenshot or chart showing response delays, timeouts, or missed SLA alerts.', format: 'PNG / PDF', maxSize: '10 MB', required: true },
+      { id: 'prf-3', title: 'Affected Workflow Steps', description: 'Brief list of exact screens, queues, or API routes experiencing slowness.', format: 'TXT / MD', maxSize: '2 MB', required: true },
+      { id: 'prf-4', title: 'Browser HAR / Network Trace', description: 'Optional sanitized HAR trace to help isolate frontend vs. backend bottlenecks.', format: 'HAR / JSON', maxSize: '15 MB', required: false }
+    ],
+    'Reporting': [
+      { id: 'rep-1', title: 'Exported CSV / PDF Sample', description: 'Snippet of the generated report highlighting misaligned columns or offsets.', format: 'CSV / PDF', maxSize: '10 MB', required: true },
+      { id: 'rep-2', title: 'Applied Filters & Timezone Note', description: 'Date range, toggled custom fields, and expected workspace timezone.', format: 'TXT / PNG', maxSize: '5 MB', required: true },
+      { id: 'rep-3', title: 'Expected vs. Displayed Metric Sheet', description: 'Side-by-side comparison of incorrect figures vs. source records.', format: 'XLSX / CSV', maxSize: '5 MB', required: true },
+      { id: 'rep-4', title: 'Scheduled Digest Recipient List', description: 'Optional list of recipients missing scheduled executive snapshots.', format: 'TXT / CSV', maxSize: '2 MB', required: false }
+    ],
+    'Onboarding': [
+      { id: 'onb-1', title: 'Workspace Roster & Role Sheet', description: 'List of team members, email addresses, and assigned operational roles.', format: 'CSV / XLSX', maxSize: '5 MB', required: true },
+      { id: 'onb-2', title: 'Target Go-Live Timeline', description: 'Preferred kickoff date, sandbox testing window, and rollout milestones.', format: 'PDF / TXT', maxSize: '5 MB', required: true },
+      { id: 'onb-3', title: 'SLA Escalation Contact Matrix', description: 'Primary and backup owners for urgent and high-priority escalation tiers.', format: 'PDF / CSV', maxSize: '5 MB', required: true },
+      { id: 'onb-4', title: 'Custom Branding Assets', description: 'Optional logo SVG/PNG and preferred navy/light-blue theme preset.', format: 'SVG / PNG', maxSize: '5 MB', required: false }
+    ],
+    'Service Quality': [
+      { id: 'qty-1', title: 'Original Case Reference (RSV-XXXX)', description: 'Prior grievance ticket ID associated with the delay or service concern.', format: 'TXT', maxSize: '1 MB', required: true },
+      { id: 'qty-2', title: 'Timeline of Concern', description: 'Key dates, missed commitments, or communication gaps observed.', format: 'TXT / PDF', maxSize: '5 MB', required: true },
+      { id: 'qty-3', title: 'Supporting Correspondence', description: 'Relevant email threads or chat excerpts documenting the handoff issue.', format: 'PDF / PNG', maxSize: '10 MB', required: true },
+      { id: 'qty-4', title: 'Requested Remediation / Outcome', description: 'Optional note specifying desired SLA credit, follow-up call, or corrective step.', format: 'TXT', maxSize: '2 MB', required: false }
+    ],
+    'Infrastructure': [
+      { id: 'inf-1', title: 'Impacted Domain & Region', description: 'Exact hostname, edge region, or tenant endpoint affected by the outage/alert.', format: 'TXT', maxSize: '2 MB', required: true },
+      { id: 'inf-2', title: 'DNS / Uptime Probe Output', description: 'Traceroute, status check log, or SSL expiration alert output.', format: 'LOG / TXT', maxSize: '5 MB', required: true },
+      { id: 'inf-3', title: 'On-Call Technical Contact', description: 'Direct contact details for real-time coordination during cutover or recovery.', format: 'TXT', maxSize: '1 MB', required: true },
+      { id: 'inf-4', title: 'Maintenance Window Preferences', description: 'Optional approved downtime slot for planned failover or certificate swaps.', format: 'TXT / PDF', maxSize: '2 MB', required: false }
+    ]
+  };
+
   function getMember(id) {
     return TEAM.find((m) => m.id === id) || TEAM[0];
   }
@@ -604,6 +655,7 @@ window.RSVData = (function () {
   return {
     TEAM,
     CATEGORIES,
+    DOCUMENTS_BY_CATEGORY,
     load,
     save,
     defaultState,

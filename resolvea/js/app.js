@@ -7,6 +7,7 @@
     cases: 'Cases',
     categories: 'Categories',
     eligibility: 'Eligibility Check',
+    documents: 'Documents',
     analytics: 'Analytics',
     team: 'Team',
     knowledge: 'Knowledge Base',
@@ -41,6 +42,8 @@
     catSort: 'all',
     catLayout: 'guide',
     eligStep: 1,
+    docCategory: 'Security & Access',
+    docFilter: 'all',
     eligAnswers: {
       category: 'Security & Access',
       role: 'admin',
@@ -278,6 +281,32 @@
     if (fCat) fCat.addEventListener('change', (e) => { ui.caseCategory = e.target.value; renderRoute('cases'); });
     const fAssignee = document.getElementById('filterAssignee');
     if (fAssignee) fAssignee.addEventListener('change', (e) => { ui.caseAssignee = e.target.value; renderRoute('cases'); });
+
+    const customDocForm = document.getElementById('customDocForm');
+    if (customDocForm) {
+      customDocForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('customDocInput');
+        const reqSel = document.getElementById('customDocReq');
+        const title = inp ? inp.value.trim() : '';
+        if (!title) return;
+        const cat = customDocForm.dataset.docCat || ui.docCategory;
+        if (!state.customDocs) state.customDocs = {};
+        if (!Array.isArray(state.customDocs[cat])) state.customDocs[cat] = [];
+        state.customDocs[cat].push({
+          id: `cdoc-${Date.now()}`,
+          title,
+          description: 'Custom checklist item added for your submission.',
+          format: 'Custom',
+          maxSize: 'Any',
+          required: reqSel ? reqSel.value === 'required' : false,
+          custom: true
+        });
+        persist();
+        renderRoute('documents');
+        showToast('Custom document added');
+      });
+    }
 
     const settingsForm = document.getElementById('settingsForm');
     if (settingsForm) {
@@ -709,6 +738,7 @@
       { label: 'Go to Cases Queue', sub: 'View', ic: 'inbox', run: () => navigate('cases') },
       { label: 'Go to Grievance Categories', sub: 'View', ic: 'grid', run: () => navigate('categories') },
       { label: 'Check Grievance Eligibility', sub: 'Quiz', ic: 'checkCircle', run: () => navigate('eligibility') },
+      { label: 'Required Documents Checklist', sub: 'Docs', ic: 'fileCheck', run: () => navigate('documents') },
       { label: 'Go to Analytics', sub: 'View', ic: 'barChart', run: () => navigate('analytics') },
       { label: 'Go to Team Directory', sub: 'View', ic: 'users', run: () => navigate('team') },
       { label: 'Go to Knowledge Base', sub: 'View', ic: 'bookOpen', run: () => navigate('knowledge') },
@@ -932,6 +962,99 @@
       return;
     }
 
+    const eligDocsBtn = target.closest('[data-elig-to-docs]');
+    if (eligDocsBtn) {
+      ui.docCategory = eligDocsBtn.dataset.eligToDocs;
+      ui.docFilter = 'all';
+      navigate('documents');
+      return;
+    }
+
+    /* Required Documents Checklist Controls */
+    const docCatBtn = target.closest('[data-doc-cat]');
+    if (docCatBtn) {
+      ui.docCategory = docCatBtn.dataset.docCat;
+      ui.docFilter = 'all';
+      renderRoute('documents');
+      return;
+    }
+
+    const docFilterBtn = target.closest('[data-doc-filter]');
+    if (docFilterBtn) {
+      ui.docFilter = docFilterBtn.dataset.docFilter;
+      renderRoute('documents');
+      return;
+    }
+
+    const docDelBtn = target.closest('[data-doc-delete]');
+    if (docDelBtn) {
+      e.stopPropagation();
+      const delId = docDelBtn.dataset.docDelete;
+      const cat = ui.docCategory;
+      if (state.customDocs && Array.isArray(state.customDocs[cat])) {
+        state.customDocs[cat] = state.customDocs[cat].filter((d) => d.id !== delId);
+      }
+      if (state.docChecks && state.docChecks[delId]) delete state.docChecks[delId];
+      persist();
+      renderRoute('documents');
+      showToast('Custom item removed');
+      return;
+    }
+
+    const docToggleRow = target.closest('[data-doc-toggle]');
+    if (docToggleRow) {
+      const id = docToggleRow.dataset.docToggle;
+      if (!state.docChecks) state.docChecks = {};
+      state.docChecks[id] = !state.docChecks[id];
+      persist();
+      renderRoute('documents');
+      return;
+    }
+
+    const docCheckReqBtn = target.closest('[data-doc-check-required]');
+    if (docCheckReqBtn) {
+      const cat = docCheckReqBtn.dataset.docCheckRequired;
+      const docs = [
+        ...(window.RSVData.DOCUMENTS_BY_CATEGORY[cat] || []),
+        ...((state.customDocs && state.customDocs[cat]) || [])
+      ];
+      if (!state.docChecks) state.docChecks = {};
+      docs.filter((d) => d.required).forEach((d) => { state.docChecks[d.id] = true; });
+      persist();
+      renderRoute('documents');
+      showToast(`All required items marked ready for ${cat}`);
+      return;
+    }
+
+    const docResetBtn = target.closest('[data-doc-reset-cat]');
+    if (docResetBtn) {
+      const cat = docResetBtn.dataset.docResetCat;
+      const docs = [
+        ...(window.RSVData.DOCUMENTS_BY_CATEGORY[cat] || []),
+        ...((state.customDocs && state.customDocs[cat]) || [])
+      ];
+      if (state.docChecks) {
+        docs.forEach((d) => { delete state.docChecks[d.id]; });
+      }
+      persist();
+      renderRoute('documents');
+      showToast(`Checklist reset for ${cat}`);
+      return;
+    }
+
+    const docSubmitBtn = target.closest('[data-doc-submit-case]');
+    if (docSubmitBtn) {
+      const cat = docSubmitBtn.dataset.docSubmitCase;
+      const docs = [
+        ...(window.RSVData.DOCUMENTS_BY_CATEGORY[cat] || []),
+        ...((state.customDocs && state.customDocs[cat]) || [])
+      ];
+      const checked = docs.filter((d) => state.docChecks && state.docChecks[d.id]).map((d) => `- ${d.title}`);
+      const note = checked.length ? `Documents Prepared:\n${checked.join('\n')}\n\n` : '';
+      openNewCaseModal(cat, 'medium', note);
+      return;
+    }
+
     const filterCatBtn = target.closest('[data-filter-category]');
     if (filterCatBtn) {
       ui.caseCategory = filterCatBtn.dataset.filterCategory;
@@ -1112,6 +1235,10 @@
       closeCaseDrawer();
       closeMobileSidebar();
       notifPopover.hidden = true;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches('[data-doc-toggle]')) {
+      e.preventDefault();
+      e.target.click();
     }
   });
 
