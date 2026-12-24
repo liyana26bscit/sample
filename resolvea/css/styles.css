@@ -3654,4 +3654,58 @@ svg.icon {
   .phone-code { width: 76px; }
 }
 
+.sidebar-logout-btn {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  color: rgba(186, 230, 253, 0.72);
+  flex-shrink: 0;
+}
+
+.sidebar-logout-btn:hover {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fecdd3;
+}
+
+.app-shell.sidebar-collapsed .sidebar-logout-btn {
+  display: none;
+}
+
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  font-size: 12.75px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+}
+
+.auth-alert-info {
+  background: var(--sky-50);
+  border: 1px solid var(--sky-200);
+  color: var(--sky-700);
+}
+
+.auth-alert-error {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #be123c;
+}
+
+.demo-cred-box {
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ice-50);
+  border: 1px dashed var(--sky-300);
+}
+
+.otp-input {
+  letter-spacing: 0.28em;
+  font-weight: 800;
+  font-size: 16px;
+}
+
 [hidden] { display: none !important; }

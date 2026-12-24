@@ -840,6 +840,25 @@ window.RSVViews = (function () {
             <article class="card card-pad">
               <div class="card-header">
                 <div>
+                  <h2 class="card-title">Account &amp; Security</h2>
+                  <p class="card-subtitle">Active session protected with PBKDF2-SHA256 &amp; expiry</p>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <a href="#forgot" class="btn btn-outline btn-block">
+                  <span class="btn-icon">${icon('key', 16)}</span>
+                  <span>Reset Password</span>
+                </a>
+                <button class="btn btn-danger btn-block" data-action="logout">
+                  <span class="btn-icon">${icon('logOut', 16)}</span>
+                  <span>Sign Out Securely</span>
+                </button>
+              </div>
+            </article>
+
+            <article class="card card-pad">
+              <div class="card-header">
+                <div>
                   <h2 class="card-title">Workspace Data</h2>
                   <p class="card-subtitle">Reset sample records back to their initial state</p>
                 </div>
@@ -978,8 +997,8 @@ window.RSVViews = (function () {
           </nav>
 
           <div class="landing-nav-actions">
-            <a href="#register" class="btn btn-outline-light btn-sm hide-xs">Register</a>
-            <a href="#dashboard" class="btn btn-sky btn-sm">Launch App</a>
+            <a href="#login" class="btn btn-outline-light btn-sm hide-xs">Sign In</a>
+            <a href="#register" class="btn btn-sky btn-sm">Get Started</a>
             <button id="landingMenuBtn" class="icon-btn landing-mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
               ${icon('menu', 21)}
             </button>
@@ -993,8 +1012,8 @@ window.RSVViews = (function () {
           <a href="javascript:void(0)" data-scroll-to="workflow">How It Works</a>
           <a href="javascript:void(0)" data-scroll-to="testimonials">Testimonials</a>
           <div style="display:flex;gap:10px;padding-top:8px">
-            <a href="#register" class="btn btn-outline-light btn-sm" style="flex:1">Register</a>
-            <a href="#dashboard" class="btn btn-sky btn-sm" style="flex:1">Launch App</a>
+            <a href="#login" class="btn btn-outline-light btn-sm" style="flex:1">Sign In</a>
+            <a href="#register" class="btn btn-sky btn-sm" style="flex:1">Get Started</a>
           </div>
         </div>
       </header>
@@ -1608,7 +1627,310 @@ window.RSVViews = (function () {
               </form>
 
               <p class="auth-foot-note">
-                Already exploring RESOLVEA? <a href="#dashboard" class="text-link">Open Workspace</a>
+                Already have an account? <a href="#login" class="text-link">Sign In</a>
+              </p>
+            `}
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     Shared Left Showcase Column for Auth Screens
+     ---------------------------------------------------------------------- */
+  function authAside(slaRate, eyebrow, title, copy) {
+    return `
+      <aside class="auth-side">
+        <div class="hero-grid-bg" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+        <div class="auth-side-inner">
+          <a href="#home" class="brand" aria-label="Back to RESOLVEA Home">
+            <span class="brand-mark">
+              <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="36" height="36" rx="10" fill="url(#authLogoG)" />
+                <path d="M11 25.5V10.5h7.6c3.7 0 6.2 2 6.2 5.2 0 2.3-1.3 4-3.4 4.8L25.5 25.5h-4.3l-3.6-4.6H15v4.6h-4zm4-7.9h3.4c1.6 0 2.6-.8 2.6-2.1 0-1.3-1-2.1-2.6-2.1H15v4.2z" fill="#FFFFFF" />
+                <circle cx="26.5" cy="9.5" r="3" fill="#38BDF8" />
+                <defs>
+                  <linearGradient id="authLogoG" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#1E40AF" />
+                    <stop offset="1" stop-color="#0A192F" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">RESOLVEA</span>
+              <span class="brand-sub">Resolution Cloud</span>
+            </span>
+          </a>
+
+          <div class="auth-side-copy">
+            <div class="hero-eyebrow">
+              <span class="sla-dot"></span>
+              <span>${esc(eyebrow)}</span>
+            </div>
+            <h1>${esc(title)}</h1>
+            <p>${esc(copy)}</p>
+
+            <ul class="auth-benefits">
+              <li>
+                <span class="auth-benefit-icon">${icon('shieldCheck', 17)}</span>
+                <div>
+                  <strong>Salted PBKDF2-SHA256 Hashing</strong>
+                  <span>100,000 iterations with per-user cryptographic salts.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-benefit-icon">${icon('lock', 17)}</span>
+                <div>
+                  <strong>Brute-Force Lockout Protection</strong>
+                  <span>Automatic cooldown after 5 consecutive failed attempts.</span>
+                </div>
+              </li>
+              <li>
+                <span class="auth-benefit-icon">${icon('key', 17)}</span>
+                <div>
+                  <strong>Expiring Single-Use Reset Codes</strong>
+                  <span>CSPRNG 6-digit OTPs hashed &amp; auto-expiring in 10 minutes.</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="auth-trust-card">
+            <div>
+              <strong>${slaRate}%</strong>
+              <span>Avg. SLA Health</span>
+            </div>
+            <div class="auth-trust-divider"></div>
+            <div>
+              <strong>256-bit</strong>
+              <span>Session Token</span>
+            </div>
+            <div class="auth-trust-divider"></div>
+            <div>
+              <strong>Zero</strong>
+              <span>Plaintext Secrets</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     9. SECURE LOGIN PAGE (#login)
+     ---------------------------------------------------------------------- */
+  function login(state, ui) {
+    const slaRate = getSlaRate(state.cases);
+    const notice = ui && ui.authNotice;
+    return `
+      <div class="auth-page">
+        ${authAside(
+          slaRate,
+          'Protected Workspace Access',
+          'Welcome back to your resolution command center.',
+          'Sign in securely to access active queues, live SLA monitoring, team analytics, and standardized playbooks.'
+        )}
+
+        <main class="auth-main">
+          <div class="auth-top-bar">
+            <a href="#home" class="auth-back-link">${icon('arrowLeft', 16)}<span>Back to Home</span></a>
+            <a href="#register" class="text-link">Create Account →</a>
+          </div>
+
+          <div class="auth-card">
+            <div class="auth-card-head">
+              <h2>Sign In to RESOLVEA</h2>
+              <p>Enter your credentials to start a protected session.</p>
+            </div>
+
+            ${notice ? `<div class="auth-alert auth-alert-info" role="status">${icon('shieldCheck', 16)}<span>${esc(notice)}</span></div>` : ''}
+            <div id="loginErrorBox" class="auth-alert auth-alert-error" role="alert" hidden></div>
+
+            <form id="loginForm" class="reg-form" novalidate>
+              <div class="form-field">
+                <label class="form-label" for="loginEmail">Email Address</label>
+                <div class="input-with-icon">
+                  <span class="input-lead-icon">${icon('mail', 16)}</span>
+                  <input id="loginEmail" class="input" type="email" placeholder="you@company.com" autocomplete="username" required />
+                </div>
+                <span class="field-error" id="errLoginEmail" role="alert"></span>
+              </div>
+
+              <div class="form-field">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <label class="form-label" for="loginPassword">Password</label>
+                  <a href="#forgot" class="text-link" style="font-size:12px">Forgot password?</a>
+                </div>
+                <div class="input-with-icon input-has-trail">
+                  <span class="input-lead-icon">${icon('lock', 16)}</span>
+                  <input id="loginPassword" class="input" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+                  <button type="button" class="input-trail-btn" id="toggleLoginPwdBtn" aria-label="Show password">${icon('eye', 16)}</button>
+                </div>
+                <span class="field-error" id="errLoginPassword" role="alert"></span>
+              </div>
+
+              <label class="checkbox-row" for="loginRemember">
+                <input id="loginRemember" type="checkbox" />
+                <span>Keep me signed in for 7 days on this device</span>
+              </label>
+
+              <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-lg btn-block reg-submit-btn">
+                <span class="btn-icon">${icon('logIn', 17)}</span>
+                <span>Sign In Securely</span>
+              </button>
+            </form>
+
+            <div class="demo-cred-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div>
+                  <strong style="font-size:12px;color:var(--navy-900);display:block">Demo Account</strong>
+                  <span style="font-size:11.75px;color:var(--slate-500)">ananya@resolvea.io · Resolvea@2026</span>
+                </div>
+                <button type="button" id="fillDemoBtn" class="btn btn-outline btn-sm">Auto-Fill</button>
+              </div>
+            </div>
+
+            <p class="auth-foot-note">
+              Don’t have an account? <a href="#register" class="text-link">Register here</a>
+            </p>
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
+  /* ----------------------------------------------------------------------
+     10. FORGOT / RESET PASSWORD PAGE (#forgot)
+     ---------------------------------------------------------------------- */
+  function forgot(state, ui) {
+    const slaRate = getSlaRate(state.cases);
+    const step = (ui && ui.forgotStep) || 'request';
+    const resetEmail = (ui && ui.forgotEmail) || '';
+    const demoCode = (ui && ui.forgotDemoCode) || null;
+
+    return `
+      <div class="auth-page">
+        ${authAside(
+          slaRate,
+          'Account Recovery',
+          'Regain access in two verified steps.',
+          'Password resets generate a cryptographically random 6-digit code that expires in 10 minutes and invalidates previous sessions once used.'
+        )}
+
+        <main class="auth-main">
+          <div class="auth-top-bar">
+            <a href="#login" class="auth-back-link">${icon('arrowLeft', 16)}<span>Back to Sign In</span></a>
+            <a href="#home" class="text-link">Home →</a>
+          </div>
+
+          <div class="auth-card">
+            ${step === 'done' ? `
+              <div class="auth-success">
+                <div class="auth-success-icon">${icon('checkCircle', 34)}</div>
+                <h2>Password Updated!</h2>
+                <p>Your password has been securely rotated and all previous sessions were revoked for safety.</p>
+                <a href="#login" class="btn btn-sky btn-lg btn-block">
+                  <span>Sign In with New Password</span>
+                  <span class="btn-icon">${icon('arrowRight', 18)}</span>
+                </a>
+              </div>
+            ` : step === 'verify' ? `
+              <div class="auth-card-head">
+                <h2>Verify Code &amp; Reset</h2>
+                <p>If an account matches <strong>${esc(resetEmail)}</strong>, a 6-digit verification code was issued (valid for 10 minutes).</p>
+              </div>
+
+              ${demoCode ? `
+                <div class="auth-alert auth-alert-info" role="status">
+                  ${icon('key', 16)}
+                  <span><strong>Demo Inbox Preview:</strong> Your one-time code is <strong class="tabular" style="letter-spacing:0.14em;color:var(--navy-900)">${esc(demoCode)}</strong></span>
+                </div>
+              ` : `
+                <div class="auth-alert auth-alert-info" role="status">
+                  ${icon('mail', 16)}
+                  <span>If this email is registered, check your inbox for your 6-digit code.</span>
+                </div>
+              `}
+              <div id="forgotVerifyError" class="auth-alert auth-alert-error" role="alert" hidden></div>
+
+              <form id="forgotVerifyForm" class="reg-form" novalidate>
+                <div class="form-field">
+                  <label class="form-label" for="resetCode">6-Digit Verification Code</label>
+                  <div class="input-with-icon">
+                    <span class="input-lead-icon">${icon('key', 16)}</span>
+                    <input id="resetCode" class="input tabular otp-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code" required />
+                  </div>
+                  <span class="field-error" id="errResetCode" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="resetNewPwd">New Password</label>
+                  <div class="input-with-icon input-has-trail">
+                    <span class="input-lead-icon">${icon('lock', 16)}</span>
+                    <input id="resetNewPwd" class="input" type="password" placeholder="Create a new strong password" autocomplete="new-password" required />
+                    <button type="button" class="input-trail-btn" id="toggleResetPwdBtn" aria-label="Show password">${icon('eye', 16)}</button>
+                  </div>
+                  <div class="pwd-meter" aria-hidden="true">
+                    <div class="pwd-bars">
+                      <span id="rpBar1"></span><span id="rpBar2"></span><span id="rpBar3"></span><span id="rpBar4"></span>
+                    </div>
+                    <span id="rpStrengthLabel" class="pwd-label">Enter password</span>
+                  </div>
+                  <div class="pwd-rules">
+                    <span id="rpRuleLen">8+ chars</span>
+                    <span id="rpRuleUpper">Uppercase</span>
+                    <span id="rpRuleNum">Number / Symbol</span>
+                  </div>
+                  <span class="field-error" id="errResetPwd" role="alert"></span>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="resetConfirmPwd">Confirm New Password</label>
+                  <div class="input-with-icon">
+                    <span class="input-lead-icon">${icon('shieldCheck', 16)}</span>
+                    <input id="resetConfirmPwd" class="input" type="password" placeholder="Re-enter your new password" autocomplete="new-password" required />
+                  </div>
+                  <span class="field-error" id="errResetConfirm" role="alert"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-lg btn-block reg-submit-btn">
+                  <span>Update Password</span>
+                  <span class="btn-icon">${icon('check', 17)}</span>
+                </button>
+              </form>
+
+              <p class="auth-foot-note">
+                Need a different code? <button type="button" id="forgotRestartBtn" class="text-link">Start over</button>
+              </p>
+            ` : `
+              <div class="auth-card-head">
+                <h2>Forgot Password?</h2>
+                <p>Enter your registered email address and we’ll generate a secure one-time verification code.</p>
+              </div>
+
+              <div id="forgotRequestError" class="auth-alert auth-alert-error" role="alert" hidden></div>
+
+              <form id="forgotRequestForm" class="reg-form" novalidate>
+                <div class="form-field">
+                  <label class="form-label" for="forgotEmail">Registered Email Address</label>
+                  <div class="input-with-icon">
+                    <span class="input-lead-icon">${icon('mail', 16)}</span>
+                    <input id="forgotEmail" class="input" type="email" placeholder="you@company.com" value="${esc(resetEmail)}" autocomplete="email" required />
+                  </div>
+                  <span class="field-error" id="errForgotEmail" role="alert"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-lg btn-block reg-submit-btn">
+                  <span>Send Verification Code</span>
+                  <span class="btn-icon">${icon('arrowRight', 17)}</span>
+                </button>
+              </form>
+
+              <p class="auth-foot-note">
+                Remembered your password? <a href="#login" class="text-link">Sign In</a>
               </p>
             `}
           </div>
@@ -1626,6 +1948,8 @@ window.RSVViews = (function () {
     settings,
     home,
     register,
+    login,
+    forgot,
     statusBadge,
     prioBadge,
     getSlaRate

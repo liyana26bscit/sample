@@ -10,14 +10,22 @@
     knowledge: 'Knowledge Base',
     settings: 'Settings',
     home: 'Brand Home',
-    register: 'Register'
+    register: 'Register',
+    login: 'Sign In',
+    forgot: 'Forgot Password'
   };
+
+  const PUBLIC_ROUTES = new Set(['home', 'login', 'register', 'forgot']);
 
   let state = window.RSVData.load();
   let ui = {
     route: 'home',
     landingTab: 'queue',
     registeredAccount: null,
+    authNotice: null,
+    forgotStep: 'request',
+    forgotEmail: '',
+    forgotDemoCode: null,
     dashRange: '7d',
     analyticsRange: '7d',
     caseView: 'table',
@@ -140,6 +148,16 @@
   }
 
   function renderRoute(route) {
+    // Route guard for protected workspace views
+    if (!PUBLIC_ROUTES.has(route) && !window.RSVAuth.isAuthenticated()) {
+      ui.authNotice = 'Please sign in to access the RESOLVEA workspace.';
+      if (window.location.hash !== '#login') {
+        window.location.hash = '#login';
+        return;
+      }
+      route = 'login';
+    }
+
     ui.route = route;
     applyTheme(state.settings.theme);
 
@@ -156,6 +174,23 @@
       landingShell.hidden = false;
       landingShell.innerHTML = window.RSVViews.register(state, ui);
       bindRegisterControls();
+      return;
+    }
+
+    if (route === 'login') {
+      appShell.hidden = true;
+      landingShell.hidden = false;
+      landingShell.innerHTML = window.RSVViews.login(state, ui);
+      ui.authNotice = null;
+      bindLoginControls();
+      return;
+    }
+
+    if (route === 'forgot') {
+      appShell.hidden = true;
+      landingShell.hidden = false;
+      landingShell.innerHTML = window.RSVViews.forgot(state, ui);
+      bindForgotControls();
       return;
     }
 
@@ -814,6 +849,8 @@
         ui.casePriority = 'all';
         ui.caseAssignee = 'all';
         renderRoute('cases');
+      } else if (act === 'logout') {
+        performLogout();
       } else if (act === 'reset-data') {
         state = window.RSVData.defaultState();
         persist();
@@ -843,6 +880,9 @@
   document.getElementById('collapseSidebarBtn').addEventListener('click', () => {
     appShell.classList.toggle('sidebar-collapsed');
   });
+
+  const logoutBtn = document.getElementById('sidebarLogoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', performLogout);
 
   document.getElementById('sidebarNewCaseBtn').addEventListener('click', openNewCaseModal);
   document.getElementById('topbarNewCaseBtn').addEventListener('click', openNewCaseModal);
@@ -982,7 +1022,7 @@
       el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => setErr(el, errId, ''));
     });
 
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       let valid = true;
 
@@ -992,7 +1032,6 @@
       const mobile = `${codeEl ? codeEl.value : '+91'} ${digits}`;
       const pwd = pwdEl.value;
       const address = addrEl.value.trim();
-      const existing = state.registeredUsers || [];
 
       if (name.length < 2) {
         setErr(nameEl, 'errName', 'Please enter your full name (at least 2 characters).');
@@ -1002,9 +1041,6 @@
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         setErr(emailEl, 'errEmail', 'Please enter a valid email address.');
         valid = false;
-      } else if (existing.some((u) => u.email === email)) {
-        setErr(emailEl, 'errEmail', 'An account with this email is already registered.');
-        valid = false;
       } else setErr(emailEl, 'errEmail', '');
 
       if (digits.length < 7 || digits.length > 15) {
@@ -1012,7 +1048,7 @@
         valid = false;
       } else setErr(mobileEl, 'errMobile', '');
 
-      if (pwd.length < 8 || !/[A-Z]/.test(pwd) || !/[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(pwd)) {
+      if (!window.RSVAuth.isStrongPassword(pwd)) {
         setErr(pwdEl, 'errPassword', 'Use 8+ characters with an uppercase letter and a number or symbol.');
         valid = false;
       } else setErr(pwdEl, 'errPassword', '');
@@ -1032,21 +1068,277 @@
         return;
       }
 
-      // Store safe profile metadata only (never persist plaintext passwords)
-      const account = { name, email, mobile, address, createdAt: new Date().toISOString() };
-      state.registeredUsers = [account, ...existing];
-      state.currentUser = account;
+      const submitBtn = document.getElementById('regSubmitBtn');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const res = await window.RSVAuth.register({ name, email, mobile, password: pwd, address });
+        pwdEl.value = '';
+        if (!res.ok) {
+          if (res.field === 'email') setErr(emailEl, 'errEmail', res.error);
+          else if (res.field === 'password') setErr(pwdEl, 'errPassword', res.error);
+          showToast(res.error);
+          return;
+        }
+        state.currentUser = res.user;
+        state.activity.unshift({
+          icon: 'users',
+          text: `<strong>${esc(res.user.name)}</strong> registered a new RESOLVEA account`,
+          time: 'Just now'
+        });
+        ui.registeredAccount = res.user;
+        persist();
+        syncActiveUserCard();
+        renderRoute('register');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast(`Account created & signed in as ${res.user.name}`);
+      } catch (err) {
+        pwdEl.value = '';
+        showToast(err.message || 'Unable to register account securely');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
+  function performLogout() {
+    const prev = window.RSVAuth.logout();
+    closeCaseDrawer();
+    closeModal();
+    closeCommandPalette();
+    closeMobileSidebar();
+    if (prev) {
       state.activity.unshift({
-        icon: 'users',
-        text: `<strong>${esc(name)}</strong> registered a new RESOLVEA account`,
+        icon: 'logOut',
+        text: `<strong>${esc(prev.name)}</strong> signed out securely`,
         time: 'Just now'
       });
-      ui.registeredAccount = account;
       persist();
-      syncActiveUserCard();
-      renderRoute('register');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast(`Account created for ${name}`);
+    }
+    ui.authNotice = 'You have been signed out securely.';
+    navigate('login');
+    showToast('Signed out securely');
+  }
+
+  function bindPwdMeter(inputEl, barPrefix, labelId, ruleIds) {
+    if (!inputEl) return;
+    inputEl.addEventListener('input', () => {
+      const v = inputEl.value;
+      const hasLen = v.length >= 8;
+      const hasUpper = /[A-Z]/.test(v);
+      const hasNumSym = /[\d!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(v);
+      const hasMix = /[a-z]/.test(v) && hasUpper && /\d/.test(v) && /[^A-Za-z\d]/.test(v);
+
+      document.getElementById(ruleIds[0])?.classList.toggle('met', hasLen);
+      document.getElementById(ruleIds[1])?.classList.toggle('met', hasUpper);
+      document.getElementById(ruleIds[2])?.classList.toggle('met', hasNumSym);
+
+      let score = 0;
+      if (hasLen) score += 1;
+      if (hasUpper) score += 1;
+      if (hasNumSym) score += 1;
+      if (hasMix && v.length >= 10) score += 1;
+
+      const clsMap = ['', 's-weak', 's-fair', 's-good', 's-strong'];
+      const lblMap = ['Enter password', 'Weak', 'Fair', 'Good', 'Strong'];
+      for (let i = 1; i <= 4; i++) {
+        const bar = document.getElementById(`${barPrefix}${i}`);
+        if (bar) bar.className = i <= score ? clsMap[score] : '';
+      }
+      const lbl = document.getElementById(labelId);
+      if (lbl) lbl.textContent = v.length ? lblMap[Math.max(1, score)] : lblMap[0];
+    });
+  }
+
+  function bindLoginControls() {
+    const form = document.getElementById('loginForm');
+    if (!form) return;
+    const emailEl = document.getElementById('loginEmail');
+    const pwdEl = document.getElementById('loginPassword');
+    const remEl = document.getElementById('loginRemember');
+    const toggleBtn = document.getElementById('toggleLoginPwdBtn');
+    const demoBtn = document.getElementById('fillDemoBtn');
+    const errBox = document.getElementById('loginErrorBox');
+    const submitBtn = document.getElementById('loginSubmitBtn');
+
+    function showErr(msg) {
+      if (!errBox) return;
+      errBox.innerHTML = `${icon('alertTriangle', 16)}<span>${esc(msg)}</span>`;
+      errBox.hidden = false;
+    }
+
+    if (toggleBtn && pwdEl) {
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdEl.type === 'password';
+        pwdEl.type = isPwd ? 'text' : 'password';
+        toggleBtn.innerHTML = icon(isPwd ? 'eyeOff' : 'eye', 16);
+        toggleBtn.setAttribute('aria-label', isPwd ? 'Hide password' : 'Show password');
+      });
+    }
+
+    if (demoBtn) {
+      demoBtn.addEventListener('click', () => {
+        emailEl.value = 'ananya@resolvea.io';
+        pwdEl.value = 'Resolvea@2026';
+        if (errBox) errBox.hidden = true;
+      });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (errBox) errBox.hidden = true;
+      const email = emailEl.value.trim();
+      const password = pwdEl.value;
+      const errEmail = document.getElementById('errLoginEmail');
+      const errPwd = document.getElementById('errLoginPassword');
+      if (errEmail) errEmail.textContent = '';
+      if (errPwd) errPwd.textContent = '';
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        if (errEmail) errEmail.textContent = 'Please enter a valid email address.';
+        return;
+      }
+      if (!password) {
+        if (errPwd) errPwd.textContent = 'Please enter your password.';
+        return;
+      }
+
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await window.RSVAuth.login({ email, password, remember: remEl ? remEl.checked : false });
+        pwdEl.value = '';
+        if (!res.ok) {
+          showErr(res.error);
+          return;
+        }
+        state.currentUser = res.user;
+        state.activity.unshift({
+          icon: 'shieldCheck',
+          text: `<strong>${esc(res.user.name)}</strong> signed in securely`,
+          time: 'Just now'
+        });
+        persist();
+        syncActiveUserCard();
+        showToast(`Welcome back, ${res.user.name.split(' ')[0]}`);
+        navigate('dashboard');
+      } catch (err) {
+        pwdEl.value = '';
+        showErr(err.message || 'Unable to sign in securely.');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
+  function bindForgotControls() {
+    const reqForm = document.getElementById('forgotRequestForm');
+    if (reqForm) {
+      reqForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const emailEl = document.getElementById('forgotEmail');
+        const errEl = document.getElementById('errForgotEmail');
+        const errBox = document.getElementById('forgotRequestError');
+        if (errEl) errEl.textContent = '';
+        if (errBox) errBox.hidden = true;
+
+        try {
+          const res = await window.RSVAuth.requestPasswordReset(emailEl.value.trim());
+          if (!res.ok) {
+            if (errEl) errEl.textContent = res.error;
+            return;
+          }
+          ui.forgotStep = 'verify';
+          ui.forgotEmail = res.email;
+          ui.forgotDemoCode = res.demoCode;
+          renderRoute('forgot');
+          showToast('Verification code issued');
+        } catch (err) {
+          if (errBox) {
+            errBox.innerHTML = `${icon('alertTriangle', 16)}<span>${esc(err.message)}</span>`;
+            errBox.hidden = false;
+          }
+        }
+      });
+      return;
+    }
+
+    const restartBtn = document.getElementById('forgotRestartBtn');
+    if (restartBtn) {
+      restartBtn.addEventListener('click', () => {
+        ui.forgotStep = 'request';
+        ui.forgotDemoCode = null;
+        renderRoute('forgot');
+      });
+    }
+
+    const verifyForm = document.getElementById('forgotVerifyForm');
+    if (!verifyForm) return;
+    const codeEl = document.getElementById('resetCode');
+    const pwdEl = document.getElementById('resetNewPwd');
+    const confirmEl = document.getElementById('resetConfirmPwd');
+    const toggleBtn = document.getElementById('toggleResetPwdBtn');
+    const errBox = document.getElementById('forgotVerifyError');
+
+    if (codeEl) {
+      codeEl.addEventListener('input', () => {
+        codeEl.value = codeEl.value.replace(/\D/g, '').slice(0, 6);
+      });
+    }
+
+    if (toggleBtn && pwdEl) {
+      toggleBtn.addEventListener('click', () => {
+        const isPwd = pwdEl.type === 'password';
+        pwdEl.type = isPwd ? 'text' : 'password';
+        toggleBtn.innerHTML = icon(isPwd ? 'eyeOff' : 'eye', 16);
+      });
+    }
+
+    bindPwdMeter(pwdEl, 'rpBar', 'rpStrengthLabel', ['rpRuleLen', 'rpRuleUpper', 'rpRuleNum']);
+
+    verifyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (errBox) errBox.hidden = true;
+      const errCode = document.getElementById('errResetCode');
+      const errPwd = document.getElementById('errResetPwd');
+      const errConf = document.getElementById('errResetConfirm');
+      if (errCode) errCode.textContent = '';
+      if (errPwd) errPwd.textContent = '';
+      if (errConf) errConf.textContent = '';
+
+      if (pwdEl.value !== confirmEl.value) {
+        if (errConf) errConf.textContent = 'Passwords do not match.';
+        return;
+      }
+
+      try {
+        const res = await window.RSVAuth.confirmPasswordReset({
+          email: ui.forgotEmail,
+          code: codeEl.value,
+          newPassword: pwdEl.value
+        });
+        pwdEl.value = '';
+        confirmEl.value = '';
+        if (!res.ok) {
+          if (res.field === 'code' && errCode) errCode.textContent = res.error;
+          else if (res.field === 'password' && errPwd) errPwd.textContent = res.error;
+          else if (errBox) {
+            errBox.innerHTML = `${icon('alertTriangle', 16)}<span>${esc(res.error)}</span>`;
+            errBox.hidden = false;
+          }
+          return;
+        }
+        ui.forgotStep = 'done';
+        ui.forgotDemoCode = null;
+        renderRoute('forgot');
+        showToast('Password reset successfully');
+      } catch (err) {
+        pwdEl.value = '';
+        confirmEl.value = '';
+        if (errBox) {
+          errBox.innerHTML = `${icon('alertTriangle', 16)}<span>${esc(err.message)}</span>`;
+          errBox.hidden = false;
+        }
+      }
     });
   }
 
@@ -1081,14 +1373,23 @@
 
   window.addEventListener('hashchange', () => {
     const next = parseHash();
+    if (next === 'forgot') {
+      ui.forgotStep = 'request';
+      ui.forgotDemoCode = null;
+    }
     renderRoute(next);
-    if (next === 'home' || next === 'register') window.scrollTo({ top: 0, behavior: 'instant' });
+    if (PUBLIC_ROUTES.has(next)) window.scrollTo({ top: 0, behavior: 'instant' });
   });
 
   /* Initial Boot */
-  window.RSVIcons.hydrate(document);
-  applyTheme(state.settings.theme);
-  syncActiveUserCard();
-  updateShellBadges();
-  renderRoute(parseHash());
+  (async function boot() {
+    window.RSVIcons.hydrate(document);
+    applyTheme(state.settings.theme);
+    await window.RSVAuth.init();
+    const active = window.RSVAuth.getSessionUser();
+    if (active) state.currentUser = active.user;
+    syncActiveUserCard();
+    updateShellBadges();
+    renderRoute(parseHash());
+  })();
 })();
